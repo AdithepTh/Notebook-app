@@ -163,7 +163,7 @@ function homeFin() { const day = S.st.salaryDay || 25, ym = L.shopeeCycle(today(
   ${sh.length + dd.length ? '' : '<div class="ok">✅ จ่ายครบทุกรายการของรอบนี้แล้ว</div>'}</div>`; }
 function vHome() { const tot = S.items.reduce((s, i) => s + i.price, 0), vis = L.visitedProvinces(S.places), cn = L.visitedCountries(S.places), own = {};
   S.items.forEach(i => { const o = i.owner || 'ยังไม่ระบุ'; own[o] = (own[o] || 0) + i.price; }); const mx = Math.max(1, ...Object.values(own));
-  const ws = S.items.map(i => [i, wOf(i)]), soon = ws.filter(([i, w]) => w.status === 'soon' && !i.noRenew && !i.renewed).sort((a, b) => a[1].left - b[1].left), out = ws.filter(([, w]) => w.status === 'out').length;
+  const ws = S.items.map(i => [i, wOf(i)]), soon = ws.filter(([i, w]) => w.status === 'soon' && !i.noRenew && !i.renewed).sort((a, b) => a[1].left - b[1].left), out = ws.filter(([i, w]) => w.status === 'out' && !i.noRenew && !i.renewed).length;
   const old = S.items.length + S.places.length && (!S.st.lastBackupAt || Date.now() - new Date(S.st.lastBackupAt) > 14 * 864e5);
   return `${old ? '<div class="card warn">ยังไม่ได้สำรองข้อมูลเกิน 2 สัปดาห์ — ไปที่ ตั้งค่า → สำรองข้อมูล</div>' : ''}
   <div class="two"><button class="btn" data-act="additem">＋ ของใช้</button><button class="btn alt" data-act="addplace">＋ ท่องเที่ยว</button></div><div style="height:12px"></div>
