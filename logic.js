@@ -1,10 +1,10 @@
 // กฎคำนวณทั้งหมดอยู่ที่ไฟล์นี้ (ไม่ยุ่งกับหน้าจอ) เพื่อให้ทดสอบได้ — เงินเก็บเป็นสตางค์ (จำนวนเต็ม)
-export const APP_VERSION = '3.2.0'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
+export const APP_VERSION = '4.3.0'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
 export const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 export const TH_S = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 export const TYPES = [['card','บัตร'],['card_credit','เครดิตคืน'],['transfer_cash','โอน/เงินสด'],['income','รายรับ']];
 export const DEFAULT_SETTINGS = { id:'main', cardCutoffDay:17, cardCutoffTime:'13:00', cardNoTimeRule:'next',
-  salaryDay:25, salaryAmount:0, salaryFrom:'', cashRule:'calendar', pinHash:null, lockFails:0, lockUntil:0, lastBackupAt:null, warnDays:90, splitCount:2,
+  salaryDay:25, salaryAmount:0, salaryFrom:'', cashRule:'calendar', pinHash:null, lockFails:0, lockUntil:0, lastBackupAt:null, warnDays:90, shopeeDay:25, sources:['Shopee','Lazada','ห้าง','ร้านค้าทั่วไป','อื่นๆ'], splitCount:2,
   owners:['ส่วนตัว','ภายในบ้าน','ภรรยา','ลูก','ครอบครัว (ใช้ร่วมกัน)'],
   itemCats:['เครื่องใช้ไฟฟ้า','เฟอร์นิเจอร์/ของใช้บ้าน','ของเด็ก','ของเล่น/โมเดล','เสื้อผ้า/รองเท้า','ยานยนต์/จักรยาน','อุปกรณ์ไอที','ของใช้ส่วนตัว','ประกัน/กรมธรรม์','อื่นๆ'] };
 
@@ -106,9 +106,9 @@ export function yearSummary(list, y) {
 export function validateBackup(d) {
   if (!d || d.app !== 'mymoney') return 'ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอปนี้';
   if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) return 'ส่วน settings ไม่ถูกต้อง';
-  const secs = { items: x => x.id && typeof x.name === 'string', places: x => x.id && typeof x.name === 'string' && PLACE_TYPES.some(t => t[0] === x.type) && (x.scope === 'abroad' ? typeof x.country === 'string' && x.country.trim() : ALL_PROVINCES.includes(x.province)) };
+  const secs = { shopee: x => x.id && typeof x.name === 'string' && Number.isInteger(x.price) && x.terms >= 1, debts: x => x.id && typeof x.name === 'string' && x.terms >= 1 && Number.isInteger(x.monthly), expenses: x => x.id && typeof x.cat === 'string' && Number.isInteger(x.amount), items: x => x.id && typeof x.name === 'string', places: x => x.id && typeof x.name === 'string' && PLACE_TYPES.some(t => t[0] === x.type) && (x.scope === 'abroad' ? typeof x.country === 'string' && x.country.trim() : ALL_PROVINCES.includes(x.province)) };
   for (const [k, ok] of Object.entries(secs)) {
-    if (d[k] === undefined && k === 'places') continue;
+    if (d[k] === undefined && ['places', 'shopee', 'debts', 'expenses'].includes(k)) continue;
     if (!Array.isArray(d[k])) return `ส่วน ${k} ต้องเป็น array`;
     if (!d[k].every(x => x && typeof x === 'object' && ok(x))) return `ข้อมูลในส่วน ${k} ผิดรูปแบบ`;
   }
@@ -149,7 +149,7 @@ export const ALL_PROVINCES = Object.values(PROVINCES).flat();
 export const regionOf = p => Object.keys(PROVINCES).find(r => PROVINCES[r].includes(p)) || '';
 export const PLACE_TYPES = [['trip', '🧳 ทริป'], ['stay', '🏨 ที่พัก'], ['food', '🍜 ร้านอาหาร'], ['sight', '📍 ที่เที่ยว'], ['other', '📝 อื่นๆ']];
 export const PLACE_ICON = Object.fromEntries(PLACE_TYPES.map(([k, l]) => [k, l.split(' ')[0]]));
-export const visitedProvinces = places => new Set(places.map(p => p.province).filter(Boolean));
+export const visitedProvinces = places => new Set(places.filter(p => !isWant(p)).map(p => p.province).filter(Boolean));
 export function filterPlaces(places, { province = '', country = '', type = '', minRating = 0, district = '', q = '' } = {}) {
   const s = q.trim().toLowerCase();
   return places.filter(p => (!province || p.province === province) && (!country || p.country === country) && (!type || p.type === type) && (p.rating || 0) >= minRating && (!district || p.district === district) &&
@@ -159,7 +159,7 @@ export function filterPlaces(places, { province = '', country = '', type = '', m
 // ร้านอาหารที่เคยไปใกล้ที่พักนี้: ผูกไว้กับที่พัก หรืออยู่อำเภอ/เมือง/ย่านเดียวกัน (จังหวัดหรือประเทศเดียวกัน) เรียงคะแนนสูงสุดก่อน
 export const nearbyFood = (places, stay) => filterPlaces(places, { type: 'food' })
   .filter(f => (f.province || '') === (stay.province || '') && (f.country || '') === (stay.country || '') && (f.nearId === stay.id || (stay.district && f.district === stay.district && !f.nearId)));
-export const visitedCountries = places => new Set(places.filter(p => p.scope === 'abroad').map(p => p.country).filter(Boolean));
+export const visitedCountries = places => new Set(places.filter(p => p.scope === 'abroad' && !isWant(p)).map(p => p.country).filter(Boolean));
 // ชื่อช่องวันที่ตามประเภท: [วันเริ่ม, วันสิ้นสุด] (ว่าง = ไม่มีวันสิ้นสุด)
 export const PLACE_DATE_LABELS = { trip: ['วันเดินทาง', 'วันกลับ'], stay: ['วันเช็คอิน', 'วันเช็คเอาท์'], food: ['วันที่ไปกิน', ''], sight: ['วันที่ไป', ''], other: ['วันที่', ''] };
 export function placeRange(p) {
@@ -189,4 +189,72 @@ export async function verifyPasscode(pass, rec) {
     const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('mm1:' + pass)))].map(b => b.toString(16).padStart(2, '0')).join('');
     return h === rec; }
   return (await hashPasscode(pass, rec.salt, rec.iter)).hash === rec.hash;
+}
+
+
+// ================= v4: Shopee ผ่อน / หนี้ / รายงาน / ท่องเที่ยวอยากไป =================
+// รอบบิล Shopee: ซื้อวันที่ >= shopeeDay นับเป็นรอบเดือนถัดไป (ตามชีต v5) งวดแรกอยู่เดือนของรอบ แล้วเดือนละงวด
+export const shopeeCycle = (date, day = 25) => { const ym = date.slice(0, 7); return +date.slice(8, 10) >= day ? addMonth(ym, 1) : ym; };
+// ค่างวดที่ k (1..terms) เป็นสตางค์จำนวนเต็ม: เศษสตางค์ไปอยู่งวดแรกๆ ผลรวมครบราคาพอดี
+export const termAmount = (price, terms, k) => Math.floor(price / terms) + (k <= price % terms ? 1 : 0);
+export function shopeeInfo(it, nowYm, day = 25) {
+  const start = shopeeCycle(it.date, day), end = addMonth(start, it.terms - 1), idx = ym => (+ym.slice(0, 4) - +start.slice(0, 4)) * 12 + (+ym.slice(5) - +start.slice(5)) + 1;
+  const auto = nowYm < start ? 0 : Math.min(it.terms, idx(nowYm));                       // นับจากปฏิทินถ้ายังไม่เคยกด "จ่ายแล้ว"
+  const paid = Number.isInteger(it.paid) ? Math.min(it.terms, Math.max(0, it.paid)) : auto; // กดจ่ายแล้ว = it.paid (จำนวนงวดที่จ่ายจริง)
+  const status = paid >= it.terms ? 'done' : paid === 0 && nowYm < start ? 'wait' : 'going';
+  return { start, end, status, paid, remaining: it.terms - paid, per: termAmount(it.price, it.terms, 1), left: it.price - Array.from({ length: paid }, (_, i) => termAmount(it.price, it.terms, i + 1)).reduce((a, b) => a + b, 0) };
+}
+// รายการที่ถึงงวดในเดือน ym: [{it, k (งวดที่), amt, paid}] ถ้าไม่เคยกดจ่าย เดือนที่ผ่านมาแล้ว (< nowYm) ถือว่าจ่ายแล้ว
+export function shopeeDue(items, ym, day = 25, nowYm = ym) {
+  const out = []; for (const it of items) { const start = shopeeCycle(it.date, day), end = addMonth(start, it.terms - 1); if (ym < start || ym > end) continue;
+    const k = (+ym.slice(0, 4) - +start.slice(0, 4)) * 12 + (+ym.slice(5) - +start.slice(5)) + 1;
+    out.push({ it, k, amt: termAmount(it.price, it.terms, k), paid: Number.isInteger(it.paid) ? it.paid >= k : ym < nowYm }); }
+  return out;
+}
+// ยอดผ่อนรวมของเดือน ym (เดือนรอบเงินเดือน) = ตัวเลขที่เอาไปใส่ Google Sheet
+export const shopeeMonth = (items, ym, day = 25) => shopeeDue(items, ym, day).reduce((s, x) => s + x.amt, 0);
+export function shopeeMonths(items, day = 25) {
+  if (!items.length) return []; const ss = items.map(i => shopeeInfo(i, '0000-00', day)), a = ss.map(x => x.start).sort()[0], b = ss.map(x => x.end).sort().at(-1), out = [];
+  for (let m = a; m <= b; m = addMonth(m, 1)) out.push([m, shopeeMonth(items, m, day)]); return out;
+}
+// ผ่อนรถ/หนี้: price=ราคา down=ดาวน์ terms=จำนวนงวด monthly=ค่างวด (หรือให้คำนวณจากดอกเบี้ยคงที่ ratePct ต่อปี)
+export function loanPlan({ price = 0, down = 0, terms, monthly, ratePct }) {
+  const financed = Math.max(0, price - down);
+  if (!(monthly > 0) && ratePct != null && terms > 0) monthly = Math.ceil(financed * (1 + ratePct / 100 * terms / 12) / terms / 100) * 100; // ปัดขึ้นเป็นบาท
+  const total = monthly * terms; return { financed, monthly, total, interest: total - financed, grand: down + total };
+}
+export const debtDue = (d, n) => addMonthsDate(d.start, n - 1);            // วันครบกำหนดงวดที่ n
+export const debtPaid = d => (d.payments || []).length;
+export const debtLeft = d => Math.max(0, d.terms - debtPaid(d)) * d.monthly;
+export const debtNext = d => debtPaid(d) >= d.terms ? null : { n: debtPaid(d) + 1, date: debtDue(d, debtPaid(d) + 1) };
+// ยอดค่างวดหนี้ทั้งหมดที่ครบกำหนดในเดือน ym (ใช้ใส่ชีต "ผ่อนรถ/หนี้")
+export const debtMonth = (debts, ym) => debts.reduce((s, d) => { for (let n = 1; n <= d.terms; n++) if (debtDue(d, n).slice(0, 7) === ym) return s + d.monthly; return s; }, 0);
+
+export const EXP_CATS = { car: ['🚗 รถยนต์', ['ภาษี', 'ประกัน/พรบ.', 'ตรวจเช็คสภาพ/ซ่อม', 'น้ำมัน/ชาร์จ', 'ของแต่ง/อุปกรณ์', 'อื่นๆ']], child: ['🧒 ลูก', ['ค่าเทอม', 'ของใช้ลูก', 'วัคซีน', 'ประกัน', 'รักษาพยาบาล', 'อื่นๆ']], home: ['🏠 ของใช้ในบ้าน', ['ซุปเปอร์/ของใช้', 'เครื่องใช้/เฟอร์นิเจอร์', 'ซ่อมบ้าน', 'ค่าไฟ/น้ำ', 'อื่นๆ']] };
+// รวมรายการของหมวด: car รวมเงินดาวน์ + ค่างวดที่จ่ายแล้วของหนี้ชนิดรถ, shopee = ยอดซื้อเต็ม (ไม่ใช่ค่างวด)
+export function ledger(cat, { expenses = [], debts = [], shopee = [], places = [] } = {}) {
+  if (cat === 'travel') return places.filter(p => !isWant(p) && p.cost > 0 && p.date).map(p => ({ date: p.date, sub: PLACE_TYPES.find(t => t[0] === p.type)?.[1] || 'อื่นๆ', name: p.name, amount: p.cost }));
+  if (cat === 'shopee') return shopee.map(i => ({ date: i.date, sub: i.terms > 1 ? 'ผ่อน' : 'จ่ายเต็ม', name: i.name, amount: i.price }));
+  const out = expenses.filter(e => e.cat === cat).map(e => ({ date: e.date, sub: e.sub || 'อื่นๆ', name: e.name, amount: e.amount }));
+  if (cat === 'car') for (const d of debts.filter(x => x.kind === 'car')) { if (d.down > 0) out.push({ date: d.downDate || d.start, sub: 'เงินดาวน์', name: d.name, amount: d.down }); (d.payments || []).forEach((p, i) => out.push({ date: p, sub: 'ค่างวด', name: `${d.name} งวด ${i + 1}`, amount: d.monthly })); }
+  return out.filter(e => e.date);
+}
+export function report(entries, year) {
+  const byYear = {}, bySub = {}, byMonth = Array(12).fill(0); let total = 0;
+  for (const e of entries) { const y = +e.date.slice(0, 4); byYear[y] = (byYear[y] || 0) + e.amount; total += e.amount;
+    if (y === year) { byMonth[+e.date.slice(5, 7) - 1] += e.amount; bySub[e.sub] = (bySub[e.sub] || 0) + e.amount; } }
+  return { total, byYear, byMonth, bySub, yearTotal: byMonth.reduce((a, b) => a + b, 0) };
+}
+// ท่องเที่ยว: status 'want' = อยากไป, อย่างอื่น/ไม่มี = ไปแล้ว (ข้อมูลเก่าถือว่าไปแล้ว)
+export const isWant = p => p.status === 'want';
+export const travelSpend = (places, year) => places.filter(p => !isWant(p) && p.cost > 0 && (!year || (p.date || '').startsWith(String(year)))).reduce((s, p) => s + p.cost, 0);
+export const revisitPicks = (places, area) => places.filter(p => !isWant(p) && (p.province === area || p.country === area) && (p.type === 'food' || p.type === 'stay') && (p.revisit || (p.revisit == null && (p.rating || 0) >= 4)))
+  .sort((a, b) => (b.rating || 0) - (a.rating || 0));
+
+// ซื้อจากที่ไหน: item.source (ช่องเลือก) + item.store (ชื่อร้าน) ข้อมูลเก่าที่พิมพ์ "Shopee : ชื่อร้าน" ในช่องเดียวจะถูกแยกให้อัตโนมัติ (ไม่แก้ข้อมูลเดิมจนกว่าจะกดบันทึก)
+export function splitStore(i, sources = []) {
+  if (i.source) return { source: i.source, shop: i.store || '' };
+  const m = String(i.store || '').match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
+  if (m) { const hit = sources.find(x => x.toLowerCase() === m[1].toLowerCase()); if (hit) return { source: hit, shop: m[2].trim() }; }
+  return { source: '', shop: i.store || '' };
 }
