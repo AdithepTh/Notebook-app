@@ -194,7 +194,7 @@ const baht2 = v => L.baht(v) + ' บาท';
 const srcOf = i => L.splitStore(i, S.st.sources).source;
 // ShopeePay ผ่อนมาจากหน้า "ของใช้" (ซื้อจาก Shopee + จ่ายด้วย ShopeePay) + รายการเก่าที่เคยเพิ่มในหน้านี้ (store 'shopee')
 const shopeeList = () => [...S.items.filter(i => srcOf(i) === 'Shopee' && i.pay === 'spay' && i.date).map(i => ({ id: i.id, src: 'items', name: i.name, date: i.date, price: i.price, terms: i.terms || 1, paid: i.paid })), ...S.shopee.map(x => ({ ...x, src: 'shopee' }))];
-const shopeeAll = () => [...S.items.filter(i => srcOf(i) === 'Shopee' && i.date).map(i => ({ date: i.date, price: i.price, name: i.name, terms: i.pay === 'spay' ? i.terms || 1 : 1 })), ...S.shopee];
+const shopeeAll = () => [...S.items.filter(i => srcOf(i) === 'Shopee' && i.date && !i.noReport).map(i => ({ date: i.date, price: i.price, name: i.name, terms: i.pay === 'spay' ? i.terms || 1 : 1 })), ...S.shopee];
 const setPaid = async (x, paid) => { const rec = S[x.src].find(r => r.id === x.id); await put(x.src, { ...rec, paid }); S[x.src] = await all(x.src); };
 function vShopee() { const ym = nowYm(), list = shopeeList(), all = shopeeAll(), infos = list.map(i => [i, L.shopeeInfo(i, ym, sd())]), months = L.shopeeMonths(list, sd());
   const ord = { going: 0, wait: 1, done: 2 }, sorted = [...infos].sort((a, b) => ord[a[1].status] - ord[b[1].status] || (a[1].status === 'done' ? b[0].date.localeCompare(a[0].date) : a[1].end.localeCompare(b[1].end)));
@@ -325,7 +325,7 @@ const A = {
       : { kind: k, id: o.id, cat: o.cat, sub: o.sub, date: o.date, name: o.name || '', amount: c(o.amount), note: o.note || '' }; render(); },
   async savenf() { syncN(); const f = S.nf, id = f.id || crypto.randomUUID();
     if (f.kind === 'shopee') { const price = num(f.price), terms = Math.round(+f.terms); if (!f.name.trim() || !f.date || !(price > 0) || !(terms >= 1 && terms <= 60)) return toast('กรอกชื่อ วันที่ ราคา และจำนวนงวด (1–60) ให้ถูกต้อง');
-      await put('shopee', { id, name: f.name.trim(), date: f.date, price, terms }); S.shopee = await all('shopee'); }
+      await put('shopee', { ...(S.shopee.find(x => x.id === f.id) || {}), id, name: f.name.trim(), date: f.date, price, terms }); S.shopee = await all('shopee'); }
     else if (f.kind === 'debt') { const terms = Math.round(+f.terms), pl = L.loanPlan({ price: num(f.price) || 0, down: num(f.down) || 0, terms, monthly: num(f.monthly) || 0, ratePct: f.rate === '' ? null : +f.rate });
       if (!f.name.trim() || !(terms >= 1) || !(pl.monthly > 0) || !f.start) return toast('กรอกชื่อ จำนวนงวด ค่างวด (หรือดอกเบี้ย) และวันครบกำหนดงวดแรก');
       const d = { id, kind: f.dkind, name: f.name.trim(), price: num(f.price) || 0, down: num(f.down) || 0, downDate: f.downDate || f.start, terms, monthly: pl.monthly, start: f.start, note: f.note || '' };
