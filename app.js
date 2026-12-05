@@ -1,6 +1,11 @@
 import * as L from './logic.js';
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// แก้การแสดงผลบน iPhone: ช่องวันที่ไม่ล้นจอ, ล็อกการเลื่อนหน้าหลังตอนเปิดฟอร์ม (กันหน้าสะบัด/ค้างตอนแป้นพิมพ์ขึ้น)
+document.head.append(Object.assign(document.createElement('style'), { textContent: `input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:50px;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
+.sh-body{-webkit-overflow-scrolling:auto;overscroll-behavior:contain;overflow-x:hidden}.sheet{overscroll-behavior:contain}
+body.modal{overflow:hidden;overscroll-behavior:none}` }));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}-${L.pad(d.getDate())}`; };
 const stars = n => n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '';
 const row = (a, b, cls = '') => `<div class="r ${cls}"><span>${a}</span><span>${b}</span></div>`;
@@ -26,7 +31,7 @@ const put = (n, v) => run(n, 'readwrite', s => s.put(v));
 const del = (n, id) => run(n, 'readwrite', s => s.delete(id));
 const clear = n => run(n, 'readwrite', s => s.clear());
 
-const S = { st: null, items: [], places: [], shopee: [], debts: [], expenses: [], nf: null, showDone: false, showDoneD: false, lim: {}, ecat: '', rcat: 'car', ryear: +today().slice(0, 4), view: 'home', sb: innerWidth >= 900, locked: false, pinForm: null, iform: null, pform: null,
+const S = { st: null, items: [], places: [], shopee: [], debts: [], expenses: [], nf: null, showDone: false, showDoneD: false, lim: {}, ecat: '', rcat: 'all', rf: { y: 0, o: '', c: '', r: '', s: '', k: '' }, ryear: +today().slice(0, 4), view: 'home', sb: innerWidth >= 900, locked: false, pinForm: null, iform: null, pform: null,
   iq: '', iown: '', istat: '', isort: 'new', iset: '', cmp: [], showCmp: false, prov: '', tscope: 'th', pscope: 'th', pq: '', ptype: '', pmin: 0, pdist: '', tq: '' };
 async function load() {
   db = await openDB();
@@ -39,57 +44,54 @@ const WCOL = { ok: 'ok', soon: 'warn', out: 'bad', none: 'mu', expired_product: 
 // ---------- ของใช้ ----------
 function itemRow(i) { const w = wOf(i);
   return `<div class="tx"><input type="checkbox" class="ck" data-act="cmp" data-id="${i.id}" ${S.cmp.includes(i.id) ? 'checked' : ''}>
-  <div data-act="edititem" data-id="${i.id}" style="flex:1"><b>${esc(i.name)}</b>${i.status && i.status !== 'ใช้งานอยู่' ? ` <span class="mu">[${esc(i.status)}]</span>` : ''}${i.renewed ? ' <span class="ok">[ต่อแล้ว]</span>' : i.noRenew ? ' <span class="mu">[ไม่ต่อ]</span>' : ''}${i.pay === 'spay' ? ` <span class="chip">ShopeePay ${L.shopeeInfo({ date: i.date, price: i.price, terms: i.terms || 1, paid: i.paid }, nowYm(), sd()).paid}/${i.terms || 1}</span>` : ''}
-  <div class="mu">${i.owner ? '' : '<span class="warn">⚠️ เจ้าของ: ยังไม่ระบุ</span> · '}${[i.owner, i.category, i.setName && '📦' + i.setName, i.location && '📍' + i.location, i.date ? L.dateTH(i.date) : 'ไม่ทราบวันที่ซื้อ'].filter(Boolean).map(esc).join(' · ')}</div>
+  <div data-act="edititem" data-id="${i.id}" style="flex:1">${i.star ? '<span class="warn">★</span> ' : ''}<b>${esc(i.name)}</b>${i.status && i.status !== 'ใช้งานอยู่' ? ` <span class="mu">[${esc(i.status)}]</span>` : ''}${i.renewed ? ' <span class="ok">[ต่อแล้ว]</span>' : i.noRenew ? ' <span class="mu">[ไม่ต่อ]</span>' : ''}${i.pay === 'spay' ? ` <span class="chip">SPayLater ${L.shopeeInfo({ date: i.date, price: i.price, terms: i.terms || 1, paid: i.paid }, nowYm(), sd()).paid}/${i.terms || 1}</span>` : ''}
+  <div class="mu">${i.owner ? '' : '<span class="warn">⚠️ เจ้าของ: ยังไม่ระบุ</span> · '}${[i.owner, i.category, i.ref, i.location && '📍' + i.location, i.date ? L.dateTH(i.date) : 'ไม่ทราบวันที่ซื้อ'].filter(Boolean).map(esc).join(' · ')}</div>
   ${w.status !== 'none' ? `<div class="${WCOL[w.status]}" style="font-size:14px">${L.WSTATUS[w.status]}${w.end ? ` · ${w.start ? L.dateTH(w.start) + ' – ' : ''}${L.dateTH(w.end)}${w.left >= 0 ? ` (อีก ${w.left} วัน)` : ''}` : ''}</div>` : ''}</div>
-  <div class="a" data-act="edititem" data-id="${i.id}">${L.baht(i.price)}</div></div>`; }
+  <div class="a" data-act="edititem" data-id="${i.id}">${L.baht(i.price)}</div><button class="chip" data-act="togstar" data-id="${i.id}" aria-label="ติดดาว">${i.star ? '★' : '☆'}</button></div>`; }
 function itemList() { const q = S.iq.trim().toLowerCase();
   const k = x => { const l = wOf(x).left; return l == null ? 2e9 : l < 0 ? 1e9 - l : l; };
   const sorts = { new: (a, b) => (b.date || '').localeCompare(a.date || ''), price: (a, b) => b.price - a.price, end: (a, b) => k(a) - k(b), name: (a, b) => a.name.localeCompare(b.name, 'th') };
-  return S.items.filter(i => (!S.iown || (S.iown === '__none' ? !i.owner : i.owner === S.iown)) && (!S.istat || wOf(i).status === S.istat) && (!S.iset || S.iset === '__group' || (S.iset === '__none' ? !i.setName : i.setName === S.iset)) &&
-    (!q || [i.name, i.owner, i.category, i.store, L.splitStore(i, S.st.sources).source, i.serial, i.note, i.setName, i.location, i.status].join(' ').toLowerCase().includes(q))).sort(sorts[S.isort]); }
+  return S.items.filter(i => (!S.iown || (S.iown === '__none' ? !i.owner : i.owner === S.iown)) && (!S.istat || wOf(i).status === S.istat) &&
+    (!q || [i.name, i.owner, i.category, i.store, L.splitStore(i, S.st.sources).source, i.serial, i.note, i.ref, i.location, i.status].join(' ').toLowerCase().includes(q))).sort((a, b) => (q ? (b.star ? 1 : 0) - (a.star ? 1 : 0) : 0) || sorts[S.isort](a, b)); }
 function itemListHTML() { const l = itemList(), head = `<div class="mu">${l.length} รายการ · มูลค่ารวม ${L.baht(l.reduce((s, i) => s + i.price, 0))} บาท</div>`;
   if (!l.length) return head + '<div class="mu">ไม่พบรายการ แตะ + เพื่อเพิ่ม</div>';
-  if (S.iset !== '__group') return head + l.slice(0, lim('items')).map(itemRow).join('') + moreBtn('items', l.length);
-  let left = lim('items');
-  return head + L.groupBySet(l).map(g => { if (left <= 0) return ''; const its = g.items.slice(0, left); left -= its.length; return `<div class="r" style="margin-top:8px"><b>📦 ${esc(g.name || 'ไม่ได้จัดชุด')} <span class="mu">${g.items.length} ชิ้น · ${L.baht(g.total)}</span></b>${g.name ? `<button class="chip" data-act="renset" data-v="${esc(g.name)}">เปลี่ยนชื่อ</button>` : ''}</div>${its.map(itemRow).join('')}`; }).join('') + moreBtn('items', l.length); }
+  return head + pg('items', l).map(itemRow).join('') + moreBtn('items', l.length); }
 // แสดงทีละ 20 รายการ ที่เหลือซ่อนไว้ มีปุ่ม "ดูเพิ่มเติม" (เบาเครื่อง/เลื่อนน้อยลง) รีเซ็ตเมื่อเปลี่ยนหน้า/ตัวกรอง/ค้นหา
-const PAGE = 20, lim = k => S.lim[k] || PAGE;
-const moreBtn = (k, n) => n > lim(k) ? `<button class="btn alt" data-act="more" data-k="${k}">ดูเพิ่มเติม (เหลืออีก ${n - lim(k)} รายการ)</button>` : '';
+const PAGE = 20, curP = (k, n) => Math.min(S.lim[k] || 0, Math.max(0, Math.ceil(n / PAGE) - 1)), pg = (k, a) => a.slice(curP(k, a.length) * PAGE, (curP(k, a.length) + 1) * PAGE);
+// แสดงทีละหน้า (หน้าละ 20) แทนการต่อรายการยาวขึ้นเรื่อยๆ — จำนวนแถวบนจอคงที่ ไอโฟนจึงไม่หน่วง
+const moreBtn = (k, n) => { if (n <= PAGE) return ''; const c = curP(k, n), t = Math.ceil(n / PAGE);
+  return `<div class="two" style="margin-top:10px"><button class="btn alt" data-act="pgto" data-k="${k}" data-p="${c - 1}" ${c ? '' : 'disabled'}>◀ ก่อนหน้า</button><button class="btn alt" data-act="pgto" data-k="${k}" data-p="${c + 1}" ${c < t - 1 ? '' : 'disabled'}>ถัดไป ▶</button></div><div class="mu" style="text-align:center">หน้า ${c + 1} / ${t} · รายการที่ ${c * PAGE + 1}–${Math.min(n, (c + 1) * PAGE)} จาก ${n}</div>`; };
 const opts = (arr, cur) => arr.map(([k, v]) => `<option value="${esc(k)}" ${String(cur) === String(k) ? 'selected' : ''}>${esc(v)}</option>`).join('');
-function vItems() { const sets = [...new Set(S.items.map(i => i.setName).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'th'));
-  if (S.iset && !sets.includes(S.iset) && !['__group', '__none'].includes(S.iset)) S.iset = '';
-  return `<input id="iq" placeholder="ค้นหา ชื่อ/ชุด/หมวด/ร้าน/S-N/ที่เก็บ" value="${esc(S.iq)}">
+function vItems() {
+  return `<input id="iq" placeholder="ค้นหา ชื่อ/หมวด/ร้าน/อ้างอิง/S-N (ติดดาวขึ้นก่อน)" value="${esc(S.iq)}">
   <div class="chips">${['', ...S.st.owners, ...(S.items.some(i => !i.owner) ? ['__none'] : [])].map(o => `<button class="chip ${S.iown === o ? 'on' : ''}" data-act="iown" data-v="${esc(o)}">${o === '__none' ? '⚠️ ยังไม่ระบุเจ้าของ (' + S.items.filter(i => !i.owner).length + ')' : esc(o) || 'ทั้งหมด'}</button>`).join('')}</div>
-  <select data-f="iset">${opts([['', 'ทุกชุด (แสดงทั้งหมด)'], ['__group', '📦 แยกเป็นกลุ่มตามชุด'], ...sets.map(s => [s, '📦 ' + s]), ['__none', 'ไม่ได้จัดชุด']], S.iset)}</select>
-  ${sets.includes(S.iset) ? `<button class="chip" data-act="renset" data-v="${esc(S.iset)}">✏️ เปลี่ยนชื่อชุด "${esc(S.iset)}"</button>` : ''}
   <div class="two"><select data-f="istat">${opts([['', 'ประกันทุกสถานะ'], ...Object.entries(L.WSTATUS)], S.istat)}</select><select data-f="isort">${opts([['new', 'ใหม่สุด'], ['price', 'ราคาสูงสุด'], ['end', 'ประกันใกล้หมดก่อน'], ['name', 'ชื่อ ก-ฮ']], S.isort)}</select></div>
   <button class="btn" id="cmpbtn" data-act="showcmp">⚖️ เปรียบเทียบ (${S.cmp.length})</button>
   <div class="card" id="ilist" style="margin-top:12px">${itemListHTML()}</div>`; }
 function cmpHTML() { const it = S.cmp.map(id => S.items.find(i => i.id === id)).filter(Boolean), t = today();
   const age = i => i.date ? L.daysBetween(i.date, t) / 365.25 : null, d = x => x ? L.dateTH(x) : '';
-  const R = [['เจ้าของ', i => i.owner], ['หมวด', i => i.category], ['ชุด', i => i.setName], ['ที่เก็บ', i => i.location], ['ร้าน', i => i.store], ['รุ่น/S-N', i => i.serial], ['สถานะ', i => i.status],
+  const R = [['เจ้าของ', i => i.owner], ['หมวด', i => i.category], ['อ้างอิง', i => i.ref], ['ที่เก็บ', i => i.location], ['ร้าน', i => i.store], ['รุ่น/S-N', i => i.serial], ['สถานะ', i => i.status],
     ['วันที่ซื้อ', i => d(i.date)], ['ราคา (บาท)', i => L.baht(i.price)], ['ประกัน (ปี)', i => i.warrantyYears || ''], ['เริ่มประกัน', i => d(wOf(i).start)], ['หมดประกัน', i => d(wOf(i).end)],
     ['สถานะประกัน', i => L.WSTATUS[wOf(i).status]], ['เหลือ (วัน)', i => wOf(i).left ?? ''], ['อายุใช้งาน (ปี)', i => age(i) == null ? '' : age(i).toFixed(1)], ['ราคา/ปีที่ใช้', i => age(i) > 0.05 ? L.baht(Math.round(i.price / age(i))) : '']];
   return sheet(`เปรียบเทียบ ${it.length} รายการ`, `<div style="overflow:auto"><table><tr><th></th>${it.map(i => `<th>${esc(i.name)}</th>`).join('')}</tr>
   ${R.map(([n, f]) => `<tr><td class="mu">${n}</td>${it.map(i => { const v = f(i); return `<td>${v === '' || v == null ? '—' : esc(v)}</td>`; }).join('')}</tr>`).join('')}</table></div><button class="btn alt" data-act="clrcmp">ล้างที่เลือก</button>`, 'ปิด'); }
-const blankItem = () => ({ name: '', price: '', owner: '', category: '', setName: '', location: '', status: 'ใช้งานอยู่', source: '', pay: 'general', terms: '1', paid: '', norenew: '', store: '', date: today(), wstart: '', years: '', expiry: '', serial: '', link: '', note: '' });
+const blankItem = () => ({ name: '', price: '', owner: '', category: '', ref: '', star: '', location: '', status: 'ใช้งานอยู่', source: '', pay: 'general', terms: '1', paid: '', norenew: '', store: '', date: today(), wstart: '', years: '', expiry: '', serial: '', link: '', note: '' });
 function iformHTML() { const f = S.iform, v = k => esc(f[k]), uniq = k => [...new Set(S.items.map(i => i[k]).filter(Boolean))];
   const sel = (id, arr, cur, blank) => `<select id="${id}"><option value="">${blank}</option>${(cur && !arr.includes(cur) ? [...arr, cur] : arr).map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   return sheet(f.id ? 'แก้ไขของใช้' : 'เพิ่มของใช้', `
   <input id="i-name" placeholder="ชื่อสิ่งของ เช่น จอคอมพิวเตอร์ 27 นิ้ว" value="${v('name')}"><input id="i-price" inputmode="decimal" placeholder="ราคา (บาท)" value="${v('price')}">
   <div class="two">${sel('i-owner', S.st.owners, f.owner, 'เจ้าของ')}${sel('i-cat', S.st.itemCats, f.category, 'หมวด')}</div>
-  <input id="i-set" list="dl-set" placeholder="ชุด/กลุ่ม เช่น คอมพิวเตอร์ (ของชุดเดียวกันใช้ชื่อเดียวกัน)" value="${v('setName')}"><datalist id="dl-set">${uniq('setName').map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+  <div class="two">${sel('i-ref', S.st.refs || [], f.ref, 'อ้างอิง (เช่น รถคันไหน)')}<select id="i-star">${opts([['', '☆ ไม่ติดดาว'], ['y', '★ ติดดาว (ราคาดีสุด)']], f.star)}</select></div>
   <div class="two"><input id="i-loc" list="dl-loc" placeholder="ที่เก็บ/ห้อง" value="${v('location')}"><datalist id="dl-loc">${uniq('location').map(x => `<option value="${esc(x)}">`).join('')}</datalist>${sel('i-status', L.ITEM_STATUS, f.status, 'สถานะ')}</div>
   <div class="two">${sel('i-source', S.st.sources, f.source, 'ซื้อจาก (เลือก)')}<input id="i-store" placeholder="ชื่อร้าน" value="${v('store')}"></div>
-  ${f.source === 'Shopee' ? `<select id="i-pay">${opts([['general', 'จ่ายทั่วไป (บัตร/โอน/เงินสด)'], ['spay', 'จ่ายด้วย ShopeePay (ตัดยอดวันที่ ' + sd() + ')']], f.pay)}</select>${f.pay === 'spay' ? `<div class="two"><input id="i-terms" type="number" min="1" max="60" placeholder="จำนวนงวด (1 = จ่ายครั้งเดียว)" value="${v('terms')}"><input id="i-paid" type="number" min="0" placeholder="จ่ายแล้วกี่งวด (ว่าง = อัตโนมัติ)" value="${v('paid')}"></div>` : ''}` : ''}<label class="mu">วันที่ซื้อ</label><input type="date" id="i-date" value="${v('date')}">
+  ${f.source === 'Shopee' ? `<select id="i-pay">${opts([['general', 'จ่ายทั่วไป (บัตร/โอน/เงินสด)'], ['spay', 'จ่ายด้วย SPayLater (ตัดยอดวันที่ ' + sd() + ')']], f.pay)}</select>${f.pay === 'spay' ? `<div class="two"><input id="i-terms" type="number" min="1" max="60" placeholder="จำนวนงวด (1 = จ่ายครั้งเดียว)" value="${v('terms')}"><input id="i-paid" type="number" min="0" placeholder="จ่ายแล้วกี่งวด (ว่าง = อัตโนมัติ)" value="${v('paid')}"></div>` : ''}` : ''}<label class="mu">วันที่ซื้อ</label><input type="date" id="i-date" value="${v('date')}">
   <div class="two"><input id="i-years" inputmode="decimal" placeholder="ประกัน (ปี) เช่น 0.5 / 1 / 5" value="${v('years')}"><input id="i-sn" placeholder="รุ่น / S-N" value="${v('serial')}"></div>
   <label class="mu">วันเริ่มประกัน (ว่าง = วันที่ซื้อ)</label><input type="date" id="i-wstart" value="${v('wstart')}"><div class="prev" id="iprev"></div>
   ${f.id ? `<select id="i-norenew">${opts([['', 'การแจ้งเตือนหมดประกัน: แจ้งตามปกติ'], ['y', 'ไม่ต่อ / ไม่ต้องแจ้งเตือนอีก']], f.norenew)}</select>` : ''}
   <label class="mu">วันหมดอายุสินค้า (ถ้ามี)</label><input type="date" id="i-exp" value="${v('expiry')}"><input id="i-link" placeholder="ลิงก์ใบเสร็จ/ใบประกัน" value="${v('link')}"><textarea id="i-note" rows="2" placeholder="หมายเหตุ">${v('note')}</textarea>
   <button class="btn" data-act="saveitem">บันทึก</button>${f.id && f.years ? '<button class="btn" data-act="renewitem">🔁 ต่อประกัน/ต่ออายุ (สร้างรายการใหม่ให้)</button>' : ''}${f.id ? '<button class="btn alt" data-act="dupitem">คัดลอกเป็นรายการใหม่</button><button class="btn del" data-act="delitem">ลบรายการนี้</button>' : ''}`); }
 function syncI() { const g = i => document.getElementById(i)?.value; if (!document.getElementById('i-name') || !S.iform) return;
-  Object.assign(S.iform, { name: g('i-name'), price: g('i-price'), owner: g('i-owner'), category: g('i-cat'), setName: g('i-set'), location: g('i-loc'), status: g('i-status'), source: g('i-source'), pay: g('i-pay') ?? S.iform.pay, terms: g('i-terms') ?? S.iform.terms, paid: g('i-paid') ?? S.iform.paid, norenew: g('i-norenew') ?? S.iform.norenew, store: g('i-store'), date: g('i-date'), years: g('i-years'), serial: g('i-sn'), wstart: g('i-wstart'), expiry: g('i-exp'), link: g('i-link'), note: g('i-note') }); }
+  Object.assign(S.iform, { name: g('i-name'), price: g('i-price'), owner: g('i-owner'), category: g('i-cat'), ref: g('i-ref'), star: g('i-star'), location: g('i-loc'), status: g('i-status'), source: g('i-source'), pay: g('i-pay') ?? S.iform.pay, terms: g('i-terms') ?? S.iform.terms, paid: g('i-paid') ?? S.iform.paid, norenew: g('i-norenew') ?? S.iform.norenew, store: g('i-store'), date: g('i-date'), years: g('i-years'), serial: g('i-sn'), wstart: g('i-wstart'), expiry: g('i-exp'), link: g('i-link'), note: g('i-note') }); }
 const yrs = s => parseFloat(String(s).replace(',', '.')) || 0;
 function updateIPrev() { syncI(); const f = S.iform, p = document.getElementById('iprev'); if (!p) return;
   const w = L.warranty({ date: f.date, warrantyStart: f.wstart, warrantyYears: yrs(f.years), expiry: f.expiry }, today(), S.st.warnDays);
@@ -107,7 +109,7 @@ const provGridHTML = vis => Object.entries(L.PROVINCES).map(([r, ps]) => `<h2>�
   return `<button class="chip ${c ? 'on' : ''}" data-act="prov" data-v="${p}">${p}${c ? ` (${c})` : ''}</button>`; }).join('')}</div>`).join('');
 const abroadHTML = () => { const m = {}; S.places.filter(p => p.scope === 'abroad').forEach(p => { m[p.country] = (m[p.country] || 0) + 1; }); const cs = Object.keys(m).sort((x, y) => x.localeCompare(y, 'th'));
   return cs.length ? `<div class="chips wrap">${cs.map(c => `<button class="chip on" data-act="prov" data-v="${esc(c)}" data-s="abroad">${esc(c)} (${m[c]})</button>`).join('')}</div>` : '<div class="card mu">ยังไม่มีบันทึกต่างประเทศ แตะ + เพื่อเพิ่ม แล้วเลือก 🌏 ต่างประเทศ</div>'; };
-const placeResultsHTML = () => { const l = L.filterPlaces(S.places, { q: S.tq }); return `<div class="card">${l.slice(0, lim('ps')).map(p => placeRow(p, true)).join('') || '<div class="mu">ไม่พบ</div>'}${moreBtn('ps', l.length)}</div>`; };
+const placeResultsHTML = () => { const l = L.filterPlaces(S.places, { q: S.tq }); return `<div class="card">${pg('ps', l).map(p => placeRow(p, true)).join('') || '<div class="mu">ไม่พบ</div>'}${moreBtn('ps', l.length)}</div>`; };
 const tresHTML = () => S.tq.trim() ? placeResultsHTML() : S.tscope === 'th' ? provGridHTML(L.visitedProvinces(S.places)) : abroadHTML();
 function vTravel() { const vis = L.visitedProvinces(S.places), cn = L.visitedCountries(S.places), th = S.tscope === 'th';
   return `<input id="tq" placeholder="ค้นหาทั้งหมด: จังหวัด/ประเทศ/อำเภอ/ชื่อที่/แท็ก/รีวิว" value="${esc(S.tq)}">
@@ -115,10 +117,10 @@ function vTravel() { const vis = L.visitedProvinces(S.places), cn = L.visitedCou
   <div class="card"><b>${th ? `ไปแล้ว ${vis.size}/77 จังหวัด` : `ไปแล้ว ${cn.size} ประเทศ`}</b>${th ? `<div class="bar" style="width:${vis.size / 77 * 100}%;background:var(--mint)"></div>` : ''}</div>
   ${wishHTML()}<div id="tres">${tresHTML()}</div>`; }
 function wishHTML() { const w = S.places.filter(L.isWant), y = +today().slice(0, 4);
-  return `<div class="card"><b>💰 ค่าเที่ยวที่ใช้ไป</b>${row('ทั้งหมด', baht2(L.travelSpend(S.places)))}${row('ปี ' + (y + 543), baht2(L.travelSpend(S.places, y)))}</div>${w.length ? `<div class="card"><b>📌 อยากไป (${w.length})</b>${w.slice(0, lim('wish')).map(p => placeRow(p, true)).join('')}${moreBtn('wish', w.length)}</div>` : ''}`; }
+  return `<div class="card"><b>💰 ค่าเที่ยวที่ใช้ไป</b>${row('ทั้งหมด', baht2(L.travelSpend(S.places)))}${row('ปี ' + (y + 543), baht2(L.travelSpend(S.places, y)))}</div>${w.length ? `<div class="card"><b>📌 อยากไป (${w.length})</b>${pg('wish', w).map(p => placeRow(p, true)).join('')}${moreBtn('wish', w.length)}</div>` : ''}`; }
 function provListHTML() { const l = L.filterPlaces(S.places, { ...(S.pscope === 'th' ? { province: S.prov } : { country: S.prov }), type: S.ptype, minRating: S.pmin, district: S.pdist, q: S.pq });
   if (!l.length) return '<div class="mu">ไม่พบบันทึก แตะ + เพื่อเพิ่ม</div>';
-  let left = lim('pl'); return L.PLACE_TYPES.map(([k, lb]) => { const g = l.filter(p => p.type === k); if (!g.length || left <= 0) return ''; const sh = g.slice(0, left); left -= sh.length; return `<div class="mu" style="margin-top:8px">${lb} · ${g.length}</div>${sh.map(p => placeRow(p, false)).join('')}`; }).join('') + moreBtn('pl', l.length); }
+  let left = PAGE, skip = curP('pl', l.length) * PAGE; return L.PLACE_TYPES.map(([k, lb]) => { const g = l.filter(p => p.type === k); if (!g.length || left <= 0) return ''; if (skip >= g.length) { skip -= g.length; return ''; } const sh = g.slice(skip, skip + left); skip = 0; left -= sh.length; return `<div class="mu" style="margin-top:8px">${lb} · ${g.length}</div>${sh.map(p => placeRow(p, false)).join('')}`; }).join('') + moreBtn('pl', l.length); }
 function vProv() { const p = S.prov, th = S.pscope === 'th', mine = S.places.filter(x => (th ? x.province === p : x.scope === 'abroad' && x.country === p));
   const dists = [...new Set(mine.map(x => x.district).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'th'));
   return `<div class="nav2"><button data-act="view" data-v="travel">‹</button><b>${p}</b><span style="width:44px"></span></div><div class="mu">${th ? 'ภาค' + L.regionOf(p) : '🌏 ต่างประเทศ'} · ${mine.length} บันทึก</div>
@@ -158,30 +160,33 @@ function homeFin() { const day = S.st.salaryDay || 25, ym = L.shopeeCycle(today(
   const dd = S.debts.map(d => [d, L.debtNext(d)]).filter(([, n]) => n && n.date.slice(0, 7) <= ym);
   if (!S.shopee.length && !S.debts.length && !list.length) return '';
   return `<div class="card"><b>💳 ต้องจ่ายรอบเงินเดือน ${L.ymLabel(ym)}</b><div class="mu">รอบ ${day} ${L.TH_S[+pm.slice(5) - 1]} – ${day - 1} ${L.TH_S[+ym.slice(5) - 1]} · กด “จ่ายแล้ว” เมื่อจ่ายเสร็จ รายการจะขยับไปงวดถัดไปเอง</div>
-  ${sh.map(([m, d]) => `<div class="tx"><div style="flex:1">🛍️ ผ่อน ShopeePay ${L.ymLabel(m)}<div class="mu">${d.length} รายการ${m < ym ? ' · ค้างจากรอบก่อน' : ''}</div></div><span class="${m < ym ? 'bad' : 'warn'}">${L.baht(d.reduce((a, x) => a + x.amt, 0))}</span><button class="chip" data-act="paym" data-v="${m}">จ่ายแล้ว</button></div>`).join('')}
+  ${sh.map(([m, d]) => `<div class="tx"><div style="flex:1">🛍️ ผ่อน SPayLater ${L.ymLabel(m)}<div class="mu">${d.length} รายการ${m < ym ? ' · ค้างจากรอบก่อน' : ''}</div></div><span class="${m < ym ? 'bad' : 'warn'}">${L.baht(d.reduce((a, x) => a + x.amt, 0))}</span><button class="chip" data-act="paym" data-v="${m}">จ่ายแล้ว</button></div>`).join('')}
   ${dd.map(([d, n]) => `<div class="tx"><div style="flex:1">${d.kind === 'car' ? '🚗' : '💳'} ${esc(d.name)} งวด ${n.n}/${d.terms}<div class="mu">ครบกำหนด ${L.dateTH(n.date)}</div></div><span class="${n.date < today() ? 'bad' : 'warn'}">${L.baht(d.monthly)}</span><button class="chip" data-act="pay" data-id="${d.id}">จ่ายแล้ว</button></div>`).join('')}
   ${sh.length + dd.length ? '' : '<div class="ok">✅ จ่ายครบทุกรายการของรอบนี้แล้ว</div>'}</div>`; }
 function vHome() { const tot = S.items.reduce((s, i) => s + i.price, 0), vis = L.visitedProvinces(S.places), cn = L.visitedCountries(S.places), own = {};
   S.items.forEach(i => { const o = i.owner || 'ยังไม่ระบุ'; own[o] = (own[o] || 0) + i.price; }); const mx = Math.max(1, ...Object.values(own));
   const ws = S.items.map(i => [i, wOf(i)]), soon = ws.filter(([i, w]) => w.status === 'soon' && !i.noRenew && !i.renewed).sort((a, b) => a[1].left - b[1].left), out = ws.filter(([i, w]) => w.status === 'out' && !i.noRenew && !i.renewed).length;
+  const es = S.expenses.filter(e => e.wyears > 0 && !e.noRenew && !e.renewed).map(e => [e, L.expWarranty(e, today(), S.st.warnDays)]).filter(([e, w]) => w.status === 'soon' || w.status === 'out').sort((a, b) => a[1].left - b[1].left);
   const old = S.items.length + S.places.length && (!S.st.lastBackupAt || Date.now() - new Date(S.st.lastBackupAt) > 14 * 864e5);
   return `${old ? '<div class="card warn">ยังไม่ได้สำรองข้อมูลเกิน 2 สัปดาห์ — ไปที่ ตั้งค่า → สำรองข้อมูล</div>' : ''}
   <div class="two"><button class="btn" data-act="additem">＋ ของใช้</button><button class="btn alt" data-act="addplace">＋ ท่องเที่ยว</button></div><div style="height:12px"></div>
-  ${soon.length ? `<div class="card"><b class="warn">ต้องทำเร็วๆ นี้ · ประกันใกล้หมดใน ${S.st.warnDays} วัน (${soon.length})</b>${soon.slice(0, 8).map(([i, w]) => `<div class="tx" data-act="edititem" data-id="${i.id}"><div style="flex:1">${esc(i.name)}<div class="mu">หมดประกัน ${L.dateTH(w.end)}</div></div><span class="warn">อีก ${w.left} วัน</span></div>`).join('')}${soon.length > 8 ? `<button class="btn alt" data-act="showsoon">ดูทั้งหมด (${soon.length})</button>` : ''}<div class="mu">แตะรายการเพื่อต่อประกัน (สร้างรายการใหม่) หรือเลือก “ไม่ต่อ” เพื่อหยุดเตือน</div></div>` : ''}
+  ${soon.length + es.length ? `<div class="card"><b class="warn">ต้องทำเร็วๆ นี้ · ประกัน/ภาษีใกล้หมดใน ${S.st.warnDays} วัน (${soon.length + es.length})</b>${es.map(([e, w]) => `<div class="tx" data-act="editn" data-k="exp" data-id="${e.id}"><div style="flex:1">${esc(e.name || e.sub)}<div class="mu">${e.ref ? esc(e.ref) + ' · ' : ''}${w.left < 0 ? 'หมดแล้ว' : 'ครบ'} ${L.dateTH(w.end)}</div></div><span class="${w.left < 0 ? 'bad' : 'warn'}">${w.left < 0 ? 'เลยมา ' + (-w.left) : 'อีก ' + w.left} วัน</span></div>`).join('')}${soon.slice(0, 8).map(([i, w]) => `<div class="tx" data-act="edititem" data-id="${i.id}"><div style="flex:1">${esc(i.name)}<div class="mu">หมดประกัน ${L.dateTH(w.end)}</div></div><span class="warn">อีก ${w.left} วัน</span></div>`).join('')}${soon.length > 8 ? `<button class="btn alt" data-act="showsoon">ดูทั้งหมด (${soon.length})</button>` : ''}<div class="mu">แตะรายการเพื่อต่อประกัน (สร้างรายการใหม่) หรือเลือก “ไม่ต่อ” เพื่อหยุดเตือน</div></div>` : ''}
   <div class="card"><b>🎒 ของใช้</b>${row('จำนวน', S.items.length + ' ชิ้น')}${row('มูลค่ารวม', L.baht(tot) + ' บาท')}${out ? `<div class="r bad" data-act="showout" style="cursor:pointer"><span>หมดประกันแล้ว (แตะเพื่อดูรายการ)</span><span>${out} ชิ้น ›</span></div>` : row('หมดประกันแล้ว', '0 ชิ้น')}
   ${Object.entries(own).sort((a, b) => b[1] - a[1]).map(([o, v]) => `<div class="r sub"><span>${esc(o)}</span><span>${L.baht(v)}</span></div><div class="bar" style="width:${v / mx * 100}%;background:var(--lav)"></div>`).join('')}</div>
   ${S.items.some(i => !i.owner) ? `<div class="card" data-act="noowner"><b class="warn">⚠️ ยังไม่ระบุเจ้าของ ${S.items.filter(i => !i.owner).length} ชิ้น</b><div class="mu">แตะเพื่อดูรายการและเลือกเจ้าของให้ครบ</div></div>` : ''}${homeFin()}<div class="card" data-act="view" data-v="travel" style="cursor:pointer"><b>🧳 ท่องเที่ยว ›</b>${row('ในประเทศ', vis.size + '/77 จังหวัด')}<div class="bar" style="width:${vis.size / 77 * 100}%;background:var(--mint)"></div>${row('ต่างประเทศ', cn.size + ' ประเทศ')}${row('📌 อยากไป', S.places.filter(L.isWant).length + ' รายการ')}</div>`; }
 const si = (k, label) => `<label class="mu">${label}</label><input data-set="${k}" type="number" value="${esc(S.st[k])}">`;
 const vSettings = () => `<div class="card"><b>ค่าตั้งต้น</b>${si('warnDays', 'เตือนก่อนหมดประกัน (วัน)')}${si('shopeeDay', 'วันตัดรอบบิล Shopee (1–28)')}<label class="mu">เจ้าของ/ขอบเขต (คั่นด้วย ,)</label><input data-set="owners" value="${esc(S.st.owners.join(', '))}">
   <label class="mu">ซื้อจากที่ไหน (คั่นด้วย , เพิ่ม/ลบ/แก้ได้ — รายการเก่าไม่เปลี่ยนชื่อตาม)</label><input data-set="sources" value="${esc(S.st.sources.join(', '))}">
-  <label class="mu">หมวดของใช้ (คั่นด้วย ,)</label><input data-set="itemCats" value="${esc(S.st.itemCats.join(', '))}"></div>
+  <label class="mu">หมวด (ใช้ร่วมกันทั้งของใช้และค่าใช้จ่าย คั่นด้วย ,)</label><input data-set="itemCats" value="${esc(S.st.itemCats.join(', '))}">
+  <label class="mu">ประเภทค่าใช้จ่าย (คั่นด้วย ,)</label><input data-set="expTypes" value="${esc((S.st.expTypes || []).join(', '))}">
+  <label class="mu">อ้างอิง เช่น รถแต่ละคัน (คั่นด้วย ,)</label><input data-set="refs" value="${esc((S.st.refs || []).join(', '))}"></div>
   <div class="card"><b>ล็อกแอป (รหัสผ่าน)</b><div class="mu">ล็อกหน้าจอแอป ใส่ผิด 5 ครั้งแล้วต้องรอ ไม่ได้เข้ารหัสข้อมูล ความปลอดภัยหลักคือรหัสเครื่อง iPhone ของคุณ</div>
   <button class="btn alt" data-act="setpin">${S.st.pinHash ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน'}</button>${S.st.pinHash ? '<button class="btn del" data-act="rmpin">ปิดการล็อก</button>' : ''}</div>
   <div class="card"><b>สำรองข้อมูล</b><div class="mu">เก็บไฟล์ไว้ใน iCloud Drive/Files เท่านั้น ห้ามอัปโหลดขึ้น GitHub</div>
   <button class="btn" data-act="exportJson">สำรองทั้งหมดเป็น JSON</button><button class="btn alt" data-act="exportCsvI">ส่งออกของใช้ (CSV/Excel)</button><button class="btn alt" data-act="exportCsvP">ส่งออกท่องเที่ยว (CSV/Excel)</button><button class="btn alt" data-act="exportShopee">ส่งออกยอดผ่อน Shopee รายเดือน (CSV)</button>
   <button class="btn alt" data-act="import">นำเข้าจากไฟล์ JSON</button><input type="file" id="imp" accept=".json,application/json" hidden></div>
   <div class="card"><b>ปฏิทิน (iPhone)</b><div class="mu">ส่งออกวันหมดประกัน/หมดอายุเป็นไฟล์ .ics แล้วเปิดด้วยแอปปฏิทิน</div><button class="btn alt" data-act="exportIcs">ส่งออกวันครบกำหนด (.ics)</button></div>
-  <div class="card"><button class="btn del" data-act="wipe">ลบข้อมูลทั้งหมด</button></div><div class="mu" style="text-align:center">เวอร์ชัน ${L.APP_VERSION}</div>`;
+  <div class="card"><button class="btn del" data-act="wipe">ลบข้อมูลทั้งหมด</button></div><div class="mu" style="text-align:center">เวอร์ชัน ${L.APP_VERSION} · วาดหน้าล่าสุด ${S.renderMs ?? '-'} มิลลิวินาที</div>`;
 function pinFormHTML() { const m = S.pinForm, has = !!S.st.pinHash;
   return sheet(m === 'remove' ? 'ปิดการล็อกแอป' : has ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน', `${has ? `<input id="pin0" type="password" autocomplete="off" maxlength="${L.PASS_MAX}" placeholder="รหัสเดิม">` : ''}
   ${m === 'set' ? `<div class="mu">${L.PASS_MIN}–${L.PASS_MAX} ตัวอักษร ใช้ตัวอักษร ตัวเลข สัญลักษณ์ได้ แนะนำ 8 ตัวขึ้นไป (PIN ตัวเลข 6 หลักก็ใช้ได้)</div>
@@ -192,7 +197,7 @@ const sd = () => S.st.shopeeDay || 25, nowYm = () => L.shopeeCycle(today(), sd()
 const SH = { done: ['ผ่อนครบ', 'mu'], wait: ['ยังไม่เริ่ม', 'warn'], going: ['กำลังผ่อน', 'ok'] };
 const baht2 = v => L.baht(v) + ' บาท';
 const srcOf = i => L.splitStore(i, S.st.sources).source;
-// ShopeePay ผ่อนมาจากหน้า "ของใช้" (ซื้อจาก Shopee + จ่ายด้วย ShopeePay) + รายการเก่าที่เคยเพิ่มในหน้านี้ (store 'shopee')
+// SPayLater ผ่อนมาจากหน้า "ของใช้" (ซื้อจาก Shopee + จ่ายด้วย SPayLater) + รายการเก่าที่เคยเพิ่มในหน้านี้ (store 'shopee')
 const shopeeList = () => [...S.items.filter(i => srcOf(i) === 'Shopee' && i.pay === 'spay' && i.date).map(i => ({ id: i.id, src: 'items', name: i.name, date: i.date, price: i.price, terms: i.terms || 1, paid: i.paid })), ...S.shopee.map(x => ({ ...x, src: 'shopee' }))];
 const shopeeAll = () => [...S.items.filter(i => srcOf(i) === 'Shopee' && i.date && !i.noReport).map(i => ({ date: i.date, price: i.price, name: i.name, terms: i.pay === 'spay' ? i.terms || 1 : 1 })), ...S.shopee];
 const setPaid = async (x, paid) => { const rec = S[x.src].find(r => r.id === x.id); await put(x.src, { ...rec, paid }); S[x.src] = await all(x.src); };
@@ -201,15 +206,15 @@ function vShopee() { const ym = nowYm(), list = shopeeList(), all = shopeeAll(),
   const show = months.filter(([m]) => m >= L.addMonth(ym, -2)), rowOf = ([i, f]) => `<div class="tx" data-act="${i.src === 'items' ? 'edititem' : 'editn'}" data-k="shopee" data-id="${i.id}"><div style="flex:1"><b>${esc(i.name)}</b><div class="mu">${L.dateTH(i.date)} · ${L.baht(i.price)} บาท${i.terms > 1 ? ` · ${i.terms} งวด งวดละ ${L.baht(f.per)}` : ' · จ่ายครั้งเดียว (ตัดยอดวันที่ ' + sd() + ')'}</div>
   <div class="mu">${L.ymLabel(f.start)}${i.terms > 1 ? ' – ' + L.ymLabel(f.end) : ''} · <span class="${SH[f.status][1]}">${SH[f.status][0]}</span> <b>${f.paid}/${i.terms}</b>${f.status !== 'done' ? ` · คงเหลือ ${L.baht(f.left)}` : ''}</div></div></div>`;
   const act = sorted.filter(x => x[1].status !== 'done'), done = sorted.filter(x => x[1].status === 'done');
-  return `<div class="card"><b>🛍️ ยอด Shopee</b>${row('ซื้อทั้งหมดที่เคยบันทึก', baht2(all.reduce((a, i) => a + i.price, 0)))}${row('จำนวน', all.length + ' รายการ')}${row('ผ่อน ShopeePay รอบนี้ (' + L.ymLabel(ym) + ')', baht2(L.shopeeMonth(list, ym, sd())), 'warn')}${row('ยอดผ่อนคงเหลือรวม', baht2(infos.reduce((a, [, f]) => a + f.left, 0)))}
-  <div class="mu">หน้านี้แสดงอย่างเดียว เพิ่มรายการที่หน้า “ของใช้” → ซื้อจาก Shopee → เลือกจ่ายด้วย ShopeePay และจำนวนงวด · รอบบิลตัดวันที่ ${sd()} (ซื้อตั้งแต่วันที่ ${sd()} นับเป็นรอบเดือนถัดไป)</div><button class="btn alt" data-act="gotoitems">ไปหน้าของใช้ เพื่อเพิ่มรายการ</button></div>
+  return `<div class="card"><b>🛍️ ยอด Shopee</b>${row('ซื้อทั้งหมดที่เคยบันทึก', baht2(all.reduce((a, i) => a + i.price, 0)))}${row('จำนวน', all.length + ' รายการ')}${row('ผ่อน SPayLater รอบนี้ (' + L.ymLabel(ym) + ')', baht2(L.shopeeMonth(list, ym, sd())), 'warn')}${row('ยอดผ่อนคงเหลือรวม', baht2(infos.reduce((a, [, f]) => a + f.left, 0)))}
+  <div class="mu">หน้านี้แสดงอย่างเดียว เพิ่มรายการที่หน้า “ของใช้” → ซื้อจาก Shopee → เลือกจ่ายด้วย SPayLater และจำนวนงวด · รอบบิลตัดวันที่ ${sd()} (ซื้อตั้งแต่วันที่ ${sd()} นับเป็นรอบเดือนถัดไป)</div><button class="btn alt" data-act="gotoitems">ไปหน้าของใช้ เพื่อเพิ่มรายการ</button></div>
   <div class="card"><b>ยอดผ่อนรวมต่อเดือน → ใส่ Google Sheet</b>
   ${show.map(([m, v]) => { const due = L.shopeeDue(list, m, sd(), ym), ok = due.length && due.every(x => x.paid);
-    return `<div class="tx"><span class="${m === ym ? 'warn' : ''}">${L.ymLabel(m)}</span><span>${L.baht(v)} <button class="chip" data-act="copym" data-v="${v}">คัดลอก</button> ${ok ? `<button class="chip on" data-act="unpaym" data-v="${m}">✓ จ่ายแล้ว</button>` : `<button class="chip" data-act="paym" data-v="${m}">จ่ายแล้ว?</button>`}</span></div>`; }).join('') || '<div class="mu">ยังไม่มีรายการ ShopeePay ผ่อน</div>'}
+    return `<div class="tx"><span class="${m === ym ? 'warn' : ''}">${L.ymLabel(m)}</span><span>${L.baht(v)} <button class="chip" data-act="copym" data-v="${v}">คัดลอก</button> ${ok ? `<button class="chip on" data-act="unpaym" data-v="${m}">✓ จ่ายแล้ว</button>` : `<button class="chip" data-act="paym" data-v="${m}">จ่ายแล้ว?</button>`}</span></div>`; }).join('') || '<div class="mu">ยังไม่มีรายการ SPayLater ผ่อน</div>'}
   <div class="mu">กด “จ่ายแล้ว?” เมื่อโอนชำระเดือนนั้นแล้ว ทุกรายการของเดือนนั้นจะขยับงวด (เช่น 2/3 → 3/3) · กด “✓ จ่ายแล้ว” อีกครั้งเพื่อยกเลิก</div>
   <div class="two"><button class="btn alt" data-act="copyall">คัดลอกทุกเดือน</button><button class="btn alt" data-act="exportShopee">ส่งออก CSV</button></div></div>
-  <div class="card"><b>กำลังผ่อน / รอเริ่ม (${act.length})</b>${act.slice(0, lim('sh')).map(rowOf).join('') || '<div class="mu">ไม่มีรายการที่ต้องจ่าย</div>'}${moreBtn('sh', act.length)}</div>
-  ${done.length ? `<div class="card"><button class="btn alt" data-act="togdone">${S.showDone ? '▾ ซ่อน' : '▸ ดู'} รายการที่ผ่อนครบแล้ว (${done.length})</button>${S.showDone ? done.slice(0, lim('shd')).map(rowOf).join('') + moreBtn('shd', done.length) : ''}</div>` : ''}`; }
+  <div class="card"><b>กำลังผ่อน / รอเริ่ม (${act.length})</b>${pg('sh', act).map(rowOf).join('') || '<div class="mu">ไม่มีรายการที่ต้องจ่าย</div>'}${moreBtn('sh', act.length)}</div>
+  ${done.length ? `<div class="card"><button class="btn alt" data-act="togdone">${S.showDone ? '▾ ซ่อน' : '▸ ดู'} รายการที่ผ่อนครบแล้ว (${done.length})</button>${S.showDone ? pg('shd', done).map(rowOf).join('') + moreBtn('shd', done.length) : ''}</div>` : ''}`; }
 const debtCard = d => { const paid = L.debtPaid(d), nx = L.debtNext(d), pl = L.loanPlan(d);
     return `<div class="card"><b>${d.kind === 'car' ? '🚗' : '💳'} ${esc(d.name)}</b>
     ${d.price ? row('ราคา / ยอดหนี้', baht2(d.price)) : ''}${d.down ? row('เงินดาวน์', baht2(d.down)) : ''}${row('ยอดผ่อน', baht2(pl.financed))}${row(`ค่างวด ${d.terms} งวด`, baht2(d.monthly) + ' / เดือน')}${row('ดอกเบี้ยรวม', baht2(pl.interest))}${row('จ่ายรวมทั้งหมด (รวมดาวน์)', baht2(pl.grand))}
@@ -217,40 +222,63 @@ const debtCard = d => { const paid = L.debtPaid(d), nx = L.debtNext(d), pl = L.l
     ${nx ? `<div class="${nx.date < today() ? 'bad' : 'mu'}">งวดถัดไป: งวดที่ ${nx.n} ครบกำหนด ${L.dateTH(nx.date)}${nx.date < today() ? ' (เลยกำหนด)' : ''}</div>` : '<div class="ok">ผ่อนครบแล้ว 🎉</div>'}
     <div class="two">${nx ? `<button class="btn" data-act="pay" data-id="${d.id}">✓ จ่ายงวดที่ ${nx.n}</button>` : '<span></span>'}<button class="btn alt" data-act="editn" data-k="debt" data-id="${d.id}">แก้ไข</button></div>${paid ? `<button class="btn alt" data-act="unpay" data-id="${d.id}">↩ ยกเลิกการจ่ายงวดล่าสุด</button>` : ''}</div>`; };
 const debtsHTML = () => { const act = S.debts.filter(d => L.debtPaid(d) < d.terms).sort((a, b) => L.debtNext(a).date.localeCompare(L.debtNext(b).date)), done = S.debts.filter(d => L.debtPaid(d) >= d.terms);
-  return (act.slice(0, lim('debt')).map(debtCard).join('') + moreBtn('debt', act.length) || (done.length ? '' : '<div class="card mu">ยังไม่มีหนี้ แตะ + เพื่อเพิ่ม (ผ่อนรถ ใส่ราคา เงินดาวน์ จำนวนงวด ค่างวด)</div>')) + (done.length ? `<div class="card"><button class="btn alt" data-act="togdoned">${S.showDoneD ? '▾ ซ่อน' : '▸ ดู'} หนี้ที่ผ่อนครบแล้ว (${done.length})</button></div>${S.showDoneD ? done.slice(0, lim('dd')).map(debtCard).join('') + moreBtn('dd', done.length) : ''}` : ''); };
+  return (pg('debt', act).map(debtCard).join('') + moreBtn('debt', act.length) || (done.length ? '' : '<div class="card mu">ยังไม่มีหนี้ แตะ + เพื่อเพิ่ม (ผ่อนรถ ใส่ราคา เงินดาวน์ จำนวนงวด ค่างวด)</div>')) + (done.length ? `<div class="card"><button class="btn alt" data-act="togdoned">${S.showDoneD ? '▾ ซ่อน' : '▸ ดู'} หนี้ที่ผ่อนครบแล้ว (${done.length})</button></div>${S.showDoneD ? pg('dd', done).map(debtCard).join('') + moreBtn('dd', done.length) : ''}` : ''); };
 function vDebts() { const ym = today().slice(0, 7), left = S.debts.reduce((a, d) => a + L.debtLeft(d), 0);
   return `<div class="card"><b>💳 หนี้ / ผ่อนรถ</b>${row('ค่างวดเดือนนี้ (ถึงกำหนด)', baht2(L.debtMonth(S.debts, ym)), 'warn')}${row('คงเหลือต้องจ่ายอีก', baht2(left))}</div>
   ${debtsHTML()}`; }
-function vExp() { const l = S.expenses.filter(e => !S.ecat || e.cat === S.ecat).sort((a, b) => b.date.localeCompare(a.date));
-  return `<div class="chips">${[['', 'ทั้งหมด'], ...Object.entries(L.EXP_CATS).map(([k, v]) => [k, v[0]])].map(([k, lb]) => `<button class="chip ${S.ecat === k ? 'on' : ''}" data-act="ecat" data-v="${k}">${lb}</button>`).join('')}</div>
-  <div class="mu">${l.length} รายการ · รวม ${baht2(l.reduce((a, e) => a + e.amount, 0))}</div><div class="card">${l.slice(0, lim('exp')).map(e => `<div class="tx" data-act="editn" data-k="exp" data-id="${e.id}"><div style="flex:1"><b>${esc(e.name || e.sub)}</b><div class="mu">${L.EXP_CATS[e.cat]?.[0] || e.cat} · ${esc(e.sub || '')} · ${L.dateTH(e.date)}</div></div><span>${L.baht(e.amount)}</span></div>`).join('') || '<div class="mu">ยังไม่มีรายการ แตะ + เพื่อเพิ่ม</div>'}${moreBtn('exp', l.length)}</div>`; }
-const RCATS = [['car', '🚗 รถ'], ['child', '🧒 ลูก'], ['home', '🏠 บ้าน'], ['shopee', '🛍️ Shopee'], ['travel', '🧳 เที่ยว']];
-function vReport() { const en = L.ledger(S.rcat, { expenses: S.expenses, debts: S.debts, shopee: shopeeAll(), places: S.places }), ys = [...new Set([...en.map(e => +e.date.slice(0, 4)), +today().slice(0, 4)])].sort((a, b) => b - a);
+function vExp() { const l = S.expenses.filter(e => !S.ecat || L.catLabel(e.cat) === S.ecat).sort((a, b) => b.date.localeCompare(a.date)), cats = [...new Set(S.expenses.map(e => L.catLabel(e.cat)))];
+  return `<select data-f="ecat">${opts([['', 'ทุกหมวด'], ...cats.map(c => [c, c])], S.ecat)}</select>
+  <div class="mu">${l.length} รายการ · รวม ${baht2(l.reduce((a, e) => a + e.amount, 0))}</div><div class="card">${pg('exp', l).map(e => { const w = e.wyears > 0 ? L.expWarranty(e, today(), S.st.warnDays) : null;
+    return `<div class="tx" data-act="editn" data-k="exp" data-id="${e.id}"><div style="flex:1"><b>${esc(e.name || e.sub)}</b><div class="mu">${esc([L.catLabel(e.cat), e.sub, e.ref, e.owner].filter(Boolean).join(' · '))} · ${L.dateTH(e.date)}</div>${w && w.end ? `<div class="${e.renewed || e.noRenew ? 'mu' : WCOL[w.status]}" style="font-size:14px">${e.renewed ? 'ต่อแล้ว' : e.noRenew ? 'ไม่ต่อ' : 'ครบ ' + L.dateTH(w.end) + (w.left >= 0 ? ` (อีก ${w.left} วัน)` : ' (เลยกำหนด)')}</div>` : ''}</div><span>${L.baht(e.amount)}</span></div>`; }).join('') || '<div class="mu">ยังไม่มีรายการ แตะ + เพื่อเพิ่ม</div>'}${moreBtn('exp', l.length)}</div>`; }
+function vReportTravel() { const en = L.ledger('travel', { expenses: S.expenses, debts: S.debts, shopee: shopeeAll(), places: S.places }), ys = [...new Set([...en.map(e => +e.date.slice(0, 4)), +today().slice(0, 4)])].sort((a, b) => b - a);
   if (!ys.includes(S.ryear)) S.ryear = ys[0]; const r = L.report(en, S.ryear), mx = Math.max(1, ...r.byMonth), sm = Math.max(1, ...Object.values(r.bySub));
-  return `<div class="chips">${RCATS.map(([k, lb]) => `<button class="chip ${S.rcat === k ? 'on' : ''}" data-act="rcat" data-v="${k}">${lb}</button>`).join('')}</div>
-  <div class="card"><b>${RCATS.find(x => x[0] === S.rcat)[1]} · ยอดรวมทั้งหมด</b><div style="font-size:26px;font-weight:700">${baht2(r.total)}</div><div class="mu">${en.length} รายการ${S.rcat === 'shopee' ? ' · นับยอดซื้อเต็ม ไม่ใช่ค่างวด' : S.rcat === 'car' ? ' · รวมเงินดาวน์และค่างวดที่จ่ายแล้ว' : ''}</div>
+  return `  <div class="card"><b>🧳 เที่ยว · ยอดรวมทั้งหมด</b><div style="font-size:26px;font-weight:700">${baht2(r.total)}</div><div class="mu">${en.length} รายการ</div>
   ${Object.entries(r.byYear).sort((a, b) => b[0] - a[0]).map(([y, v]) => `<div class="r sub"><span>ปี ${+y + 543}</span><span>${L.baht(v)}</span></div>`).join('')}</div>
   <div class="card"><div class="r"><b>รายเดือน</b><select data-f="ryear" style="width:auto">${ys.map(y => `<option value="${y}" ${y === S.ryear ? 'selected' : ''}>ปี ${y + 543}</option>`).join('')}</select></div>${row('รวมปีนี้', baht2(r.yearTotal), 'warn')}${row('เฉลี่ยต่อเดือน (เดือนที่มียอด)', baht2(Math.round(r.yearTotal / Math.max(1, r.byMonth.filter(Boolean).length))))}
   ${r.byMonth.map((v, i) => `<div class="r sub"><span>${L.TH_S[i]}</span><span>${v ? L.baht(v) : '-'}</span></div><div class="bar" style="width:${v / mx * 100}%;background:var(--lav)"></div>`).join('')}</div>
   <div class="card"><b>แยกประเภท (ปี ${S.ryear + 543})</b>${Object.entries(r.bySub).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="r sub"><span>${esc(k)}</span><span>${L.baht(v)}</span></div><div class="bar" style="width:${v / sm * 100}%;background:var(--mint)"></div>`).join('') || '<div class="mu">ไม่มีข้อมูลปีนี้</div>'}</div>`; }
 
+const RQ = [['all', '📊 ทั้งหมด'], ['shopee', '🛍️ Shopee'], ['car', '🚗 รถ'], ['child', '🧒 ลูก'], ['travel', '🧳 เที่ยว']];
+const KIND_TH = { item: 'ของใช้', exp: 'ค่าใช้จ่าย', debt: 'ผ่อน/หนี้' };
+const rbars = (m, color, nm = k => k || 'ไม่ระบุ') => { const e = Object.entries(m).sort((a, b) => b[1] - a[1]), mx = Math.max(1, ...e.map(x => x[1])); return e.map(([k, v]) => `<div class="r sub"><span>${esc(nm(k))}</span><span>${L.baht(v)}</span></div><div class="bar" style="width:${v / mx * 100}%;background:var(--${color})"></div>`).join('') || '<div class="mu">ไม่มีข้อมูล</div>'; };
+function vReport() {
+  const chips = `<div class="chips">${RQ.map(([k, lb]) => `<button class="chip ${S.rcat === k ? 'on' : ''}" data-act="rcat" data-v="${k}">${lb}</button>`).join('')}</div>`;
+  if (S.rcat === 'travel') return chips + vReportTravel();
+  const f = S.rf, en = L.ledgerAll({ items: S.items, expenses: S.expenses, debts: S.debts, shopee: S.shopee }, S.st.sources), fl = L.filterLedger(en, f), r = L.ledgerSummary(fl, f.y);
+  const ys = [...new Set(en.map(e => e.date.slice(0, 4)).filter(Boolean))].sort().reverse(), cats = [...new Set([...S.st.itemCats, ...en.map(e => e.cat).filter(Boolean)])];
+  const fs = (id, label, arr, cur) => `<select data-f="rf_${id}">${opts([['', label], ...arr], cur)}</select>`;
+  return `${chips}<div class="card"><div class="two">${fs('y', 'ทุกปี', ys.map(y => [y, 'ปี ' + (+y + 543)]), f.y ? String(f.y) : '')}${fs('o', 'ทุกเจ้าของ', [...S.st.owners.map(o => [o, o]), ['__none', 'ยังไม่ระบุ']], f.o)}</div>
+  <div class="two">${fs('c', 'ทุกหมวด', cats.map(c => [c, c]), f.c)}${fs('r', 'ทุกอ้างอิง', [['__any', 'มีอ้างอิงทั้งหมด (รถ)'], ...(S.st.refs || []).map(x => [x, x])], f.r)}</div>
+  <div class="two">${fs('s', 'ทุกแหล่งซื้อ', S.st.sources.map(x => [x, x]), f.s)}${fs('k', 'ทุกประเภทรายการ', Object.entries(KIND_TH), f.k)}</div></div>
+  <div class="card"><b>ยอดรวม${f.y ? ' ปี ' + (+f.y + 543) : 'ทั้งหมด'}</b><div style="font-size:26px;font-weight:700">${baht2(r.total)}</div><div class="mu">${r.count} รายการ${f.s ? ' · แหล่งซื้อนับราคาเต็ม ไม่ใช่ค่างวด' : ''}</div>
+  ${Object.entries(r.byKind).map(([k, v]) => `<div class="r sub"><span>${KIND_TH[k]}</span><span>${L.baht(v)}</span></div>`).join('')}</div>
+  <div class="card"><b>ตามหมวด</b>${rbars(r.byCat, 'lav', k => k || 'ไม่มีหมวด (ผ่อน/หนี้)')}</div>
+  <div class="card"><b>ตามเจ้าของ</b>${rbars(r.byOwner, 'mint', k => k || 'ยังไม่ระบุ')}</div>
+  ${Object.keys(r.byRef).some(Boolean) ? `<div class="card"><b>ตามอ้างอิง (เช่น รถแต่ละคัน)</b>${rbars(Object.fromEntries(Object.entries(r.byRef).filter(([k]) => k)), 'lav')}</div>` : ''}
+  <div class="card"><b>${f.y ? 'รายเดือน' : 'รายปี'}</b>${f.y ? r.byMonth.map((v, i) => `<div class="r sub"><span>${L.TH_S[i]}</span><span>${v ? L.baht(v) : '-'}</span></div>`).join('') : rbars(Object.fromEntries(Object.entries(r.byYear).sort((a, b) => b[0].localeCompare(a[0]))), 'mint', k => k === '?' ? 'ไม่มีวันที่' : 'ปี ' + (+k + 543))}</div>
+  <div class="card"><b>รายการ (${fl.length})</b>${pg('rep', fl.slice().sort((a, b) => b.date.localeCompare(a.date))).map(e => `<div class="tx"><div style="flex:1"><b>${esc(e.name)}</b><div class="mu">${KIND_TH[e.kind]} · ${esc([e.cat, e.sub, e.ref, e.owner].filter(Boolean).join(' · '))} · ${e.date ? L.dateTH(e.date) : 'ไม่มีวันที่'}</div></div><span>${L.baht(e.amount)}</span></div>`).join('') || '<div class="mu">ไม่มีรายการ</div>'}${moreBtn('rep', fl.length)}</div>`; }
+
 // ฟอร์ม v4 ใช้ S.nf (kind: shopee | debt | exp) อ่านค่าจากช่องที่มี data-k
 const fv = k => esc(S.nf[k] ?? ''), nin = (k, ph, ex = '') => `<input data-k="${k}" placeholder="${ph}" value="${fv(k)}" ${ex}>`;
-const blankNF = kind => ({ shopee: { kind, name: '', date: today(), price: '', terms: '1' }, debt: { kind, dkind: 'car', name: '', price: '', down: '', downDate: today(), terms: '', monthly: '', rate: '', start: today(), paid: '0', note: '' },
-  exp: { kind, cat: 'car', sub: L.EXP_CATS.car[1][0], date: today(), name: '', amount: '', note: '' } })[kind];
+const blankNF = kind => ({ shopee: { kind, name: '', date: today(), price: '', terms: '1' }, debt: { kind, dkind: 'car', name: '', price: '', down: '', downDate: today(), terms: '', monthly: '', rate: '', start: today(), paid: '0', note: '', owner: '', ref: '' },
+  exp: { kind, cat: '', owner: '', sub: '', ref: '', date: today(), name: '', amount: '', note: '', wstart: '', wyears: '', norenew: '' } })[kind];
 function syncN() { if (!S.nf || !document.querySelector('.sheet [data-k]')) return; document.querySelectorAll('.sheet [data-k]').forEach(el => { S.nf[el.dataset.k] = el.value; }); }
+const nsel = (k, arr, blank) => { const cur = S.nf[k] || ''; return `<select data-k="${k}"><option value="">${blank}</option>${(cur && !arr.includes(cur) ? [...arr, cur] : arr).map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`; };
 function nfHTML() { const f = S.nf, e = !!f.id;
   if (f.kind === 'shopee') return sheet(e ? 'แก้ไขรายการ Shopee' : 'เพิ่มรายการ Shopee', `${nin('name', 'ชื่อสินค้า')}<label class="mu">วันที่ซื้อ</label><input type="date" data-k="date" value="${fv('date')}">${nin('price', 'ราคารวม (บาท)', 'inputmode="decimal"')}
     <label class="mu">จำนวนงวด (1 = จ่ายเต็ม)</label><input type="number" min="1" max="60" data-k="terms" value="${fv('terms')}"><div class="prev" id="nprev"></div><button class="btn" data-act="savenf">บันทึก</button>${e ? '<button class="btn del" data-act="delnf">ลบรายการนี้</button>' : ''}`);
   if (f.kind === 'debt') return sheet(e ? 'แก้ไขหนี้' : 'เพิ่มหนี้ / ผ่อนรถ', `<div class="seg3" style="grid-template-columns:1fr 1fr"><button class="${f.dkind === 'car' ? 'on' : ''}" data-act="nset" data-k="dkind" data-v="car">🚗 ผ่อนรถ</button><button class="${f.dkind === 'car' ? '' : 'on'}" data-act="nset" data-k="dkind" data-v="other">💳 หนี้อื่น</button></div>
-    ${nin('name', 'ชื่อ เช่น รถของฉัน / ผ่อนมือถือ')}${nin('price', 'ราคารถ / ยอดหนี้ทั้งหมด (บาท)', 'inputmode="decimal"')}${nin('down', 'เงินดาวน์ (บาท ถ้ามี)', 'inputmode="decimal"')}${f.dkind === 'car' ? `<label class="mu">วันที่จ่ายเงินดาวน์</label><input type="date" data-k="downDate" value="${fv('downDate')}">` : ''}
+    ${nin('name', 'ชื่อ เช่น รถของฉัน / ผ่อนมือถือ')}<div class="two">${nsel('owner', S.st.owners, 'เจ้าของ')}${nsel('ref', S.st.refs || [], 'อ้างอิง (เช่น ชื่อรถ)')}</div>${nin('price', 'ราคารถ / ยอดหนี้ทั้งหมด (บาท)', 'inputmode="decimal"')}${nin('down', 'เงินดาวน์ (บาท ถ้ามี)', 'inputmode="decimal"')}${f.dkind === 'car' ? `<label class="mu">วันที่จ่ายเงินดาวน์</label><input type="date" data-k="downDate" value="${fv('downDate')}">` : ''}
     <input type="number" min="1" max="120" data-k="terms" placeholder="จำนวนงวด เช่น 48" value="${fv('terms')}">${nin('monthly', 'ค่างวดต่อเดือน (บาท)', 'inputmode="decimal"')}${nin('rate', 'หรือ ดอกเบี้ยคงที่ %/ปี (ใช้คำนวณค่างวดถ้าไม่ใส่ค่างวด)', 'inputmode="decimal"')}
     <label class="mu">วันครบกำหนดงวดแรก</label><input type="date" data-k="start" value="${fv('start')}"><label class="mu">จ่ายไปแล้วกี่งวด</label><input type="number" min="0" data-k="paid" value="${fv('paid')}">${nin('note', 'หมายเหตุ')}<div class="prev" id="nprev"></div>
     <button class="btn" data-act="savenf">บันทึก</button>${e ? '<button class="btn del" data-act="delnf">ลบหนี้นี้</button>' : ''}`);
-  const subs = L.EXP_CATS[f.cat][1];
-  return sheet(e ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', `<div class="seg3">${Object.entries(L.EXP_CATS).map(([k, v]) => `<button class="${f.cat === k ? 'on' : ''}" data-act="nset" data-k="cat" data-v="${k}">${v[0]}</button>`).join('')}</div>
-    <select data-k="sub">${subs.map(x => `<option ${x === f.sub ? 'selected' : ''}>${x}</option>`).join('')}</select>${nin('name', 'รายละเอียด เช่น ค่าเทอมเทอม 1 / ต่อภาษี')}<label class="mu">วันที่</label><input type="date" data-k="date" value="${fv('date')}">${nin('amount', 'จำนวนเงิน (บาท)', 'inputmode="decimal"')}${nin('note', 'หมายเหตุ')}
-    <button class="btn" data-act="savenf">บันทึก</button>${e ? '<button class="btn del" data-act="delnf">ลบรายการนี้</button>' : ''}`); }
+  return sheet(e ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', `${nin('name', 'รายละเอียด เช่น ประกันรถ / ค่าเทอมเทอม 1')}
+    <div class="two">${nsel('cat', S.st.itemCats, 'หมวด')}${nsel('owner', S.st.owners, 'เจ้าของ')}</div><div class="two">${nsel('sub', S.st.expTypes || [], 'ประเภท')}${nsel('ref', S.st.refs || [], 'อ้างอิง (เช่น ชื่อรถ)')}</div>
+    <div class="two"><div><label class="mu">วันที่จ่าย</label><input type="date" data-k="date" value="${fv('date')}"></div>${nin('amount', 'จำนวนเงิน (บาท)', 'inputmode="decimal"')}</div>
+    <div class="mu">ประกัน/ภาษีที่ต้องต่อทุกปี ใส่วันเริ่มคุ้มครองกับจำนวนปี แอปจะเตือนที่หน้าภาพรวม</div>
+    <div class="two"><div><label class="mu">วันเริ่มคุ้มครอง/ครบกำหนด</label><input type="date" data-k="wstart" value="${fv('wstart')}"></div><div><label class="mu">จำนวนปี</label><input data-k="wyears" inputmode="decimal" placeholder="เช่น 1" value="${fv('wyears')}"></div></div>
+    ${e ? `<select data-k="norenew"><option value="">การเตือนต่ออายุ: แจ้งตามปกติ</option><option value="y" ${f.norenew === 'y' ? 'selected' : ''}>ไม่ต่อ / ไม่ต้องเตือนอีก</option></select>` : ''}${nin('note', 'หมายเหตุ')}
+    <button class="btn" data-act="savenf">บันทึก</button>${e && f.wyears ? '<button class="btn" data-act="renewexp">🔁 ต่ออายุ (สร้างรายการใหม่ให้)</button>' : ''}${e ? '<button class="btn del" data-act="delnf">ลบรายการนี้</button>' : ''}`); }
 function updateNPrev() { syncN(); const f = S.nf, p = document.getElementById('nprev'); if (!p || !f) return; p.style.display = ''; 
   if (f.kind === 'shopee') { const pr = num(f.price), t = +f.terms; if (!f.date || !(pr > 0) || !(t >= 1)) { p.style.display = 'none'; return; } const i = L.shopeeInfo({ date: f.date, price: pr, terms: t }, nowYm(), sd());
     p.innerHTML = `เริ่มผ่อนรอบ ${L.ymLabel(i.start)}${t > 1 ? ' ถึง ' + L.ymLabel(i.end) : ''} · งวดละ ${L.baht(i.per)} บาท`; }
@@ -258,13 +286,17 @@ function updateNPrev() { syncN(); const f = S.nf, p = document.getElementById('n
     p.innerHTML = `ยอดผ่อน ${L.baht(pl.financed)} · ค่างวด ${L.baht(pl.monthly)} × ${t} = ${L.baht(pl.total)}<br>ดอกเบี้ยรวม ${L.baht(pl.interest)} · จ่ายรวมทั้งหมด ${L.baht(pl.grand)} บาท`; } else p.style.display = 'none'; }
 
 const MENU = [['home', '🏠', 'ภาพรวม'], ['items', '🎒', 'ของใช้'], ['travel', '🧳', 'ท่องเที่ยว'], ['shopee', '🛍️', 'Shopee ผ่อน'], ['debts', '💳', 'หนี้ / ผ่อนรถ'], ['exp', '🧾', 'ค่าใช้จ่าย'], ['report', '📊', 'รายงาน'], ['settings', '⚙️', 'ตั้งค่า / สำรองข้อมูล']];
-function render() {
-  if (S.locked) { app.innerHTML = `<div class="lock"><div style="font-size:48px">🔒</div><b>ใส่รหัสผ่าน</b><input id="pin" type="password" autocomplete="off" autocapitalize="none" maxlength="${L.PASS_MAX}" placeholder="รหัสผ่าน" autofocus>
+function render() { const t0 = performance.now(); try { renderNow(); } finally { S.renderMs = Math.round(performance.now() - t0); document.body.classList.toggle('modal', !!(S.iform || S.pform || S.nf || S.showCmp || S.pinForm)); } }
+function renderNow() {
+  if (S.locked) { S.pgH = S.lyH = null; app.innerHTML = `<div class="lock"><div style="font-size:48px">🔒</div><b>ใส่รหัสผ่าน</b><input id="pin" type="password" autocomplete="off" autocapitalize="none" maxlength="${L.PASS_MAX}" placeholder="รหัสผ่าน" autofocus>
     <button class="btn" data-act="unlock" style="width:min(280px,80vw)">ปลดล็อก</button><div class="mu" id="lockmsg"></div></div>`; return; }
   const v = { home: vHome, items: vItems, travel: vTravel, prov: vProv, shopee: vShopee, debts: vDebts, exp: vExp, report: vReport, settings: vSettings }[S.view](), act = S.view === 'prov' ? 'travel' : S.view;
-  app.innerHTML = `<div class="shell ${S.sb ? 'sb-open' : ''}"><aside><div class="brand">📒 คลังของฉัน</div>${MENU.map(([k, i, l]) => `<button class="mi ${act === k ? 'on' : ''}" data-act="view" data-v="${k}">${i} ${l}</button>`).join('')}</aside><div class="bgm" data-act="sb"></div>
-  <div class="content"><header><button class="burger" data-act="sb">☰</button><b>${MENU.find(m => m[0] === act)[2]}</b></header><main>${v}</main></div></div>
-  ${['items', 'travel', 'prov', 'debts', 'exp'].includes(S.view) ? '<button class="fab" data-act="add">＋</button>' : ''}${S.iform ? iformHTML() : ''}${S.pform ? pformHTML() : ''}${S.showCmp ? cmpHTML() : ''}${S.pinForm ? pinFormHTML() : ''}${S.nf ? nfHTML() : ''}`;
+  if (!app.querySelector('#pg')) { app.innerHTML = '<div id="pg"></div><div id="ly"></div>'; S.pgH = S.lyH = null; }
+  // วาดเฉพาะส่วนที่เปลี่ยน: เปิด/ปิดหน้าต่างแก้ไขจะไม่สร้างรายการทั้งหน้าใหม่ (ลดภาระบนไอโฟน)
+  const pgH = `<div class="shell ${S.sb ? 'sb-open' : ''}"><aside><div class="brand">📒 คลังของฉัน</div>${MENU.map(([k, i, l]) => `<button class="mi ${act === k ? 'on' : ''}" data-act="view" data-v="${k}">${i} ${l}</button>`).join('')}</aside><div class="bgm" data-act="sb"></div>
+  <div class="content"><header><button class="burger" data-act="sb">☰</button><b>${MENU.find(m => m[0] === act)[2]}</b></header><main>${v}</main></div></div>${['items', 'travel', 'prov', 'debts', 'exp'].includes(S.view) ? '<button class="fab" data-act="add">＋</button>' : ''}`, lyH = `${S.iform ? iformHTML() : ''}${S.pform ? pformHTML() : ''}${S.showCmp ? cmpHTML() : ''}${S.pinForm ? pinFormHTML() : ''}${S.nf ? nfHTML() : ''}`;
+  if (pgH !== S.pgH) { document.getElementById('pg').innerHTML = pgH; S.pgH = pgH; }
+  if (lyH !== S.lyH) { document.getElementById('ly').innerHTML = lyH; S.lyH = lyH; }
   if (S.nf) updateNPrev(); if (S.iform) updateIPrev(); if (S.pform) updatePPrev(); }
 
 // ---------- การกระทำ ----------
@@ -275,14 +307,14 @@ const A = {
   iown: d => { S.lim = {}; S.iown = d.v; render(); },
   renewitem: () => { syncI(); const f = S.iform, o = S.items.find(x => x.id === f.id); if (!o) return; const w = wOf(o);
     S.iform = { ...f, id: undefined, renewOf: o.id, date: today(), wstart: w.end || '', norenew: '', paid: '', serial: f.serial }; render(); toast('คัดลอกแล้ว: ตรวจราคา/วันเริ่มประกันใหม่ แล้วกดบันทึก'); },
-  more: d => { S.lim[d.k] = lim(d.k) + PAGE; const y = window.scrollY; render(); window.scrollTo?.(0, y); },
+  pgto: d => { S.lim[d.k] = Math.max(0, +d.p); render(); window.scrollTo?.(0, 0); },
   togdoned: () => { S.showDoneD = !S.showDoneD; render(); },
   togdone: () => { S.showDone = !S.showDone; render(); },
-  showsoon: () => { S.istat = 'soon'; S.iown = ''; S.iset = ''; S.iq = ''; S.view = 'items'; render(); window.scrollTo?.(0, 0); },
-  showout: () => { S.istat = 'out'; S.iown = ''; S.iset = ''; S.iq = ''; S.view = 'items'; render(); window.scrollTo?.(0, 0); },
+  showsoon: () => { S.istat = 'soon'; S.iown = ''; S.iq = ''; S.view = 'items'; render(); window.scrollTo?.(0, 0); },
+  showout: () => { S.istat = 'out'; S.iown = ''; S.iq = ''; S.view = 'items'; render(); window.scrollTo?.(0, 0); },
   gotoitems: () => { S.view = 'items'; render(); window.scrollTo?.(0, 0); },
   async paym(d) { const list = shopeeList(), due = L.shopeeDue(list, d.v, sd(), nowYm()).filter(x => !x.paid); if (!due.length) return;
-    if (!await ask(`บันทึกว่าจ่าย ShopeePay รอบ ${L.ymLabel(d.v)} แล้ว (${L.baht(due.reduce((a, x) => a + x.amt, 0))} บาท, ${due.length} รายการ)?`)) return;
+    if (!await ask(`บันทึกว่าจ่าย SPayLater รอบ ${L.ymLabel(d.v)} แล้ว (${L.baht(due.reduce((a, x) => a + x.amt, 0))} บาท, ${due.length} รายการ)?`)) return;
     for (const x of due) await setPaid(list.find(r => r.id === x.it.id && r.src === x.it.src), x.k); render(); toast('อัปเดตงวดแล้ว'); },
   async unpaym(d) { const list = shopeeList(), due = L.shopeeDue(list, d.v, sd(), nowYm()).filter(x => x.paid && x.it.paid === x.k); if (!due.length) return toast('ยกเลิกไม่ได้: รายการนี้ถูกนับอัตโนมัติ');
     if (!await ask('ยกเลิกการจ่ายของรอบนี้?')) return; for (const x of due) await setPaid(list.find(r => r.id === x.it.id && r.src === x.it.src), x.k - 1); render(); },
@@ -295,15 +327,15 @@ const A = {
   add: () => { if (S.view === 'items') S.iform = blankItem(); else if (S.view === 'shopee') S.nf = blankNF('shopee'); else if (S.view === 'debts') S.nf = blankNF('debt'); else if (S.view === 'exp') S.nf = blankNF('exp'); else S.pform = blankPlace(); render(); },
   additem: () => { S.iform = blankItem(); render(); }, addplace: () => { S.pform = blankPlace(); render(); },
   closeform: () => { S.iform = null; S.pform = null; S.nf = null; S.showCmp = false; S.pinForm = null; render(); },
-  edititem: d => { const i = S.items.find(x => x.id === d.id); S.iform = { id: i.id, name: i.name, price: String(i.price / 100), owner: i.owner || '', category: i.category || '', setName: i.setName || '', location: i.location || '', status: i.status || 'ใช้งานอยู่', source: L.splitStore(i, S.st.sources).source, store: L.splitStore(i, S.st.sources).shop, pay: i.pay || 'general', terms: String(i.terms || 1), paid: Number.isInteger(i.paid) ? String(i.paid) : '', norenew: i.noRenew ? 'y' : '', date: i.date || '', wstart: i.warrantyStart || '', years: i.warrantyYears ? String(i.warrantyYears) : '', expiry: i.expiry || '', serial: i.serial || '', link: i.link || '', note: i.note || '' }; render(); },
+  edititem: d => { const i = S.items.find(x => x.id === d.id); S.iform = { id: i.id, name: i.name, price: String(i.price / 100), owner: i.owner || '', category: i.category || '', ref: i.ref || '', star: i.star ? 'y' : '', location: i.location || '', status: i.status || 'ใช้งานอยู่', source: L.splitStore(i, S.st.sources).source, store: L.splitStore(i, S.st.sources).shop, pay: i.pay || 'general', terms: String(i.terms || 1), paid: Number.isInteger(i.paid) ? String(i.paid) : '', norenew: i.noRenew ? 'y' : '', date: i.date || '', wstart: i.warrantyStart || '', years: i.warrantyYears ? String(i.warrantyYears) : '', expiry: i.expiry || '', serial: i.serial || '', link: i.link || '', note: i.note || '' }; render(); },
   async saveitem() { syncI(); const f = S.iform, p = L.toSatang(f.price || '0');
     if (!f.name.trim() || !(p >= 0)) return toast('กรอกชื่อและราคาให้ถูกต้อง');
-    await put('items', { id: f.id || crypto.randomUUID(), name: f.name.trim(), owner: f.owner, category: f.category, setName: f.setName.trim(), location: f.location.trim(), status: f.status, source: f.source, ...(f.source === 'Shopee' && f.pay === 'spay' ? { pay: 'spay', terms: Math.min(60, Math.max(1, Math.round(+f.terms) || 1)), paid: f.paid === '' ? undefined : Math.max(0, Math.round(+f.paid) || 0) } : { pay: 'general' }), noRenew: f.norenew === 'y', renewed: (S.items.find(x => x.id === f.id) || {}).renewed || false, store: f.store.trim(), date: f.date, price: p, warrantyStart: f.wstart, warrantyYears: yrs(f.years), expiry: f.expiry, serial: f.serial.trim(), link: f.link.trim(), note: f.note });
+    await put('items', { id: f.id || crypto.randomUUID(), name: f.name.trim(), owner: f.owner, category: f.category, ref: f.ref || '', star: f.star === 'y', setName: (S.items.find(x => x.id === f.id) || {}).setName || '', location: f.location.trim(), status: f.status, source: f.source, ...(f.source === 'Shopee' && f.pay === 'spay' ? { pay: 'spay', terms: Math.min(60, Math.max(1, Math.round(+f.terms) || 1)), paid: f.paid === '' ? undefined : Math.max(0, Math.round(+f.paid) || 0) } : { pay: 'general' }), noRenew: f.norenew === 'y', renewed: (S.items.find(x => x.id === f.id) || {}).renewed || false, store: f.store.trim(), date: f.date, price: p, warrantyStart: f.wstart, warrantyYears: yrs(f.years), expiry: f.expiry, serial: f.serial.trim(), link: f.link.trim(), note: f.note });
     if (f.renewOf) { const o = S.items.find(x => x.id === f.renewOf); if (o) await put('items', { ...o, renewed: true }); }
     S.items = await all('items'); S.iform = null; render(); toast(f.renewOf ? 'ต่ออายุแล้ว รายการเดิมหยุดแจ้งเตือน' : 'บันทึกแล้ว'); },
+  async togstar(d) { const o = S.items.find(x => x.id === d.id); if (!o) return; await put('items', { ...o, star: !o.star }); S.items = await all('items'); const el = document.getElementById('ilist'); if (el) el.innerHTML = itemListHTML(); else render(); },
   dupitem: () => { syncI(); const f = { ...S.iform }; delete f.id; f.serial = ''; S.iform = f; render(); toast('คัดลอกแล้ว แก้ไขแล้วกดบันทึก'); },
   async delitem() { if (!await ask('ลบของใช้ชิ้นนี้?')) return; await del('items', S.iform.id); S.cmp = S.cmp.filter(x => x !== S.iform.id); S.items = await all('items'); S.iform = null; render(); },
-  async renset(d) { const n = await ask('ชื่อชุดใหม่', { text: 'line', val: d.v }); if (n == null || !n.trim()) return; for (const i of S.items.filter(x => x.setName === d.v)) await put('items', { ...i, setName: n.trim() }); if (S.iset === d.v) S.iset = n.trim(); S.items = await all('items'); render(); },
   prov: d => { S.lim = {}; S.prov = d.v; S.pscope = d.s || 'th'; S.tscope = S.pscope; S.view = 'prov'; S.pq = ''; S.ptype = ''; S.pmin = 0; S.pdist = ''; render(); window.scrollTo?.(0, 0); },
   tscope: d => { S.tscope = d.v; render(); },
   pscope: d => { syncP(); S.pform.scope = d.v; render(); },
@@ -317,22 +349,24 @@ const A = {
     await put('places', { id: f.id || crypto.randomUUID(), scope: th ? 'th' : 'abroad', type: f.type, province: th ? f.province : '', country: th ? '' : f.country.trim(), district: f.district.trim(), name: f.name.trim(), date: f.date, dateEnd: end, rating: +f.rating || 0, cost: num(f.cost), nearId: f.type === 'stay' ? '' : f.near || '', tags: f.tags.split(',').map(s => s.trim()).filter(Boolean), status: f.status === 'want' ? 'want' : 'visited', mapLink: f.mapLink.trim(), fbLink: f.fbLink.trim(), link: f.mapLink.trim(), revisit: f.revisit === 'y' ? true : f.revisit === 'n' ? false : undefined, note: f.note });
     S.places = await all('places'); S.prov = th ? f.province : f.country.trim(); S.pscope = th ? 'th' : 'abroad'; S.tscope = S.pscope; S.view = 'prov'; S.ptype = ''; S.pmin = 0; S.pdist = ''; S.pq = ''; S.pform = null; render(); toast('บันทึกแล้ว'); },
   async delp() { if (!await ask('ลบบันทึกนี้?')) return; await del('places', S.pform.id); S.places = await all('places'); S.pform = null; render(); },
-  ecat: d => { S.lim = {}; S.ecat = d.v; render(); }, rcat: d => { S.rcat = d.v; render(); },
-  nset: d => { syncN(); S.nf[d.k] = d.v; if (d.k === 'cat') S.nf.sub = L.EXP_CATS[d.v][1][0]; render(); },
+  ecat: d => { S.lim = {}; S.ecat = d.v; render(); }, rcat: d => { S.lim = {}; S.rcat = d.v; S.rf = { y: S.rf.y, o: '', c: '', r: '', s: '', k: '' }; if (d.v === 'shopee') S.rf.s = 'Shopee'; else if (d.v === 'car') S.rf.r = '__any'; else if (d.v === 'child') S.rf.o = 'ลูก'; render(); window.scrollTo?.(0, 0); },
+  nset: d => { syncN(); S.nf[d.k] = d.v; render(); },
+  renewexp: () => { syncN(); const f = S.nf, o = S.expenses.find(x => x.id === f.id); if (!o) return; const w = L.expWarranty(o, today()); S.nf = { ...f, id: undefined, renewOf: o.id, date: today(), wstart: w.end || today(), amount: '', norenew: '' }; render(); toast('คัดลอกแล้ว: ใส่จำนวนเงินใหม่ แล้วกดบันทึก'); },
   editn: d => { const k = d.k, o = S[k === 'exp' ? 'expenses' : k === 'debt' ? 'debts' : 'shopee'].find(x => x.id === d.id), c = v => v == null ? '' : String(v / 100);
     S.nf = k === 'shopee' ? { kind: k, id: o.id, name: o.name, date: o.date, price: c(o.price), terms: String(o.terms) }
-      : k === 'debt' ? { kind: k, id: o.id, dkind: o.kind, name: o.name, price: c(o.price), down: o.down ? c(o.down) : '', downDate: o.downDate || o.start, terms: String(o.terms), monthly: c(o.monthly), rate: '', start: o.start, paid: String((o.payments || []).length), note: o.note || '', payments: o.payments || [] }
-      : { kind: k, id: o.id, cat: o.cat, sub: o.sub, date: o.date, name: o.name || '', amount: c(o.amount), note: o.note || '' }; render(); },
+      : k === 'debt' ? { kind: k, id: o.id, dkind: o.kind, name: o.name, price: c(o.price), down: o.down ? c(o.down) : '', downDate: o.downDate || o.start, terms: String(o.terms), monthly: c(o.monthly), rate: '', start: o.start, paid: String((o.payments || []).length), note: o.note || '', payments: o.payments || [], owner: o.owner || '', ref: o.ref || '' }
+      : { kind: k, id: o.id, cat: L.catLabel(o.cat) === o.cat ? o.cat : L.catLabel(o.cat), owner: o.owner || '', sub: o.sub || '', ref: o.ref || '', date: o.date, name: o.name || '', amount: c(o.amount), note: o.note || '', wstart: o.wstart || '', wyears: o.wyears ? String(o.wyears) : '', norenew: o.noRenew ? 'y' : '' }; render(); },
   async savenf() { syncN(); const f = S.nf, id = f.id || crypto.randomUUID();
     if (f.kind === 'shopee') { const price = num(f.price), terms = Math.round(+f.terms); if (!f.name.trim() || !f.date || !(price > 0) || !(terms >= 1 && terms <= 60)) return toast('กรอกชื่อ วันที่ ราคา และจำนวนงวด (1–60) ให้ถูกต้อง');
       await put('shopee', { ...(S.shopee.find(x => x.id === f.id) || {}), id, name: f.name.trim(), date: f.date, price, terms }); S.shopee = await all('shopee'); }
     else if (f.kind === 'debt') { const terms = Math.round(+f.terms), pl = L.loanPlan({ price: num(f.price) || 0, down: num(f.down) || 0, terms, monthly: num(f.monthly) || 0, ratePct: f.rate === '' ? null : +f.rate });
       if (!f.name.trim() || !(terms >= 1) || !(pl.monthly > 0) || !f.start) return toast('กรอกชื่อ จำนวนงวด ค่างวด (หรือดอกเบี้ย) และวันครบกำหนดงวดแรก');
-      const d = { id, kind: f.dkind, name: f.name.trim(), price: num(f.price) || 0, down: num(f.down) || 0, downDate: f.downDate || f.start, terms, monthly: pl.monthly, start: f.start, note: f.note || '' };
+      const d = { id, kind: f.dkind, name: f.name.trim(), price: num(f.price) || 0, down: num(f.down) || 0, downDate: f.downDate || f.start, terms, monthly: pl.monthly, start: f.start, note: f.note || '', owner: f.owner || '', ref: f.ref || '' };
       const want = Math.min(terms, Math.max(0, Math.round(+f.paid) || 0)); let pays = (f.payments || []).slice(0, want); for (let n = pays.length + 1; n <= want; n++) pays.push(L.debtDue(d, n)); d.payments = pays;
       await put('debts', d); S.debts = await all('debts'); }
     else { const amount = num(f.amount); if (!f.date || !(amount > 0)) return toast('กรอกวันที่และจำนวนเงิน');
-      await put('expenses', { id, cat: f.cat, sub: f.sub, date: f.date, name: f.name.trim(), amount, note: f.note || '' }); S.expenses = await all('expenses'); }
+      if (!f.cat) return toast('เลือกหมวด'); await put('expenses', { id, cat: f.cat, owner: f.owner || '', sub: f.sub || '', ref: f.ref || '', date: f.date, name: f.name.trim(), amount, note: f.note || '', wstart: f.wstart || '', wyears: yrs(f.wyears), noRenew: f.norenew === 'y', renewed: (S.expenses.find(x => x.id === f.id) || {}).renewed || false });
+      if (f.renewOf) { const o = S.expenses.find(x => x.id === f.renewOf); if (o) await put('expenses', { ...o, renewed: true }); } S.expenses = await all('expenses'); }
     S.nf = null; render(); toast('บันทึกแล้ว'); },
   async delnf() { if (!await ask('ลบรายการนี้?')) return; const k = S.nf.kind; await del(k === 'exp' ? 'expenses' : k === 'debt' ? 'debts' : 'shopee', S.nf.id); S.shopee = await all('shopee'); S.debts = await all('debts'); S.expenses = await all('expenses'); S.nf = null; render(); },
   async pay(d) { const o = S.debts.find(x => x.id === d.id), n = L.debtNext(o); if (!n || !await ask(`บันทึกว่าจ่ายงวดที่ ${n.n} แล้ว (${L.baht(o.monthly)} บาท)?`)) return; await put('debts', { ...o, payments: [...(o.payments || []), today()] }); S.debts = await all('debts'); render(); toast('บันทึกการจ่ายแล้ว'); },
@@ -355,14 +389,15 @@ const A = {
     S.st.lockFails = (S.st.lockFails || 0) + 1; const d = L.lockDelay(S.st.lockFails); S.st.lockUntil = d ? Date.now() + d * 1000 : 0; await put('settings', S.st);
     el.value = ''; msg.textContent = d ? `รหัสผิด ${S.st.lockFails} ครั้ง รอ ${d} วินาทีก่อนลองใหม่` : `รหัสไม่ถูกต้อง (ผิด ${S.st.lockFails} ครั้ง)`; },
   async exportJson() { if (await saveFile(`mylibrary-${today()}.json`, 'application/json', JSON.stringify(backupData()))) { S.st.lastBackupAt = new Date().toISOString(); await put('settings', S.st); toast('สำรองแล้ว'); } },
-  async exportCsvI() { await saveFile(`items-${today()}.csv`, 'text/csv', csv([['ชื่อ', 'เจ้าของ', 'หมวด', 'ชุด', 'ที่เก็บ', 'สถานะ', 'ซื้อจาก', 'ชื่อร้าน', 'วันที่ซื้อ', 'ราคา', 'ประกัน(ปี)', 'เริ่มประกัน', 'หมดประกัน', 'รุ่น/S-N', 'หมายเหตุ'],
-    ...S.items.map(i => { const w = wOf(i); return [i.name, i.owner, i.category, i.setName, i.location, i.status, L.splitStore(i, S.st.sources).source, L.splitStore(i, S.st.sources).shop, i.date, i.price / 100, i.warrantyYears || '', w.start, w.end, i.serial, i.note]; })])); },
+  async exportCsvI() { await saveFile(`items-${today()}.csv`, 'text/csv', csv([['ชื่อ', 'เจ้าของ', 'หมวด', 'อ้างอิง', 'ที่เก็บ', 'สถานะ', 'ซื้อจาก', 'ชื่อร้าน', 'วันที่ซื้อ', 'ราคา', 'ประกัน(ปี)', 'เริ่มประกัน', 'หมดประกัน', 'รุ่น/S-N', 'หมายเหตุ'],
+    ...S.items.map(i => { const w = wOf(i); return [i.name, i.owner, i.category, i.ref || '', i.location, i.status, L.splitStore(i, S.st.sources).source, L.splitStore(i, S.st.sources).shop, i.date, i.price / 100, i.warrantyYears || '', w.start, w.end, i.serial, i.note]; })])); },
   async exportCsvP() { await saveFile(`travel-${today()}.csv`, 'text/csv', csv([['ขอบเขต', 'จังหวัด/ประเทศ', 'อำเภอ/เมือง', 'ประเภท', 'ชื่อ', 'วันเริ่ม/เช็คอิน', 'วันสิ้นสุด/เช็คเอาท์', 'คะแนน', 'ค่าใช้จ่าย', 'ใกล้ที่พัก', 'แท็ก', 'ลิงก์', 'หมายเหตุ'],
     ...S.places.map(p => [p.scope === 'abroad' ? 'ต่างประเทศ' : 'ในประเทศ', areaOf(p), p.district, p.type, p.name, p.date, p.dateEnd || '', p.rating || '', p.cost == null ? '' : p.cost / 100, S.places.find(x => x.id === p.nearId)?.name || '', (p.tags || []).join(' '), p.link, p.note])])); },
   async exportIcs() { const t = today(), ev = [];
     for (const i of S.items) { const w = wOf(i);
       if (w.end && w.end >= t) ev.push({ uid: 'w-' + i.id, date: w.end, title: `หมดประกัน: ${i.name}`, remindDays: S.st.warnDays, note: [i.owner, i.store].filter(Boolean).join(' · ') });
       if (i.expiry && i.expiry >= t) ev.push({ uid: 'x-' + i.id, date: i.expiry, title: `สินค้าหมดอายุ: ${i.name}`, remindDays: 7 }); }
+    for (const e of S.expenses) { if (!(e.wyears > 0) || e.noRenew || e.renewed) continue; const w = L.expWarranty(e, t); if (w.end && w.end >= t) ev.push({ uid: 'e-' + e.id, date: w.end, title: `ต่อ: ${e.name || e.sub}`, remindDays: S.st.warnDays, note: [e.ref, e.owner].filter(Boolean).join(' · ') }); }
     if (!ev.length) return toast('ยังไม่มีวันครบกำหนดข้างหน้า'); await saveFile('mylibrary-due.ics', 'text/calendar', L.buildICS(ev)); },
   import: () => document.getElementById('imp').click(),
   async wipe() { if (!await ask('ลบข้อมูลทั้งหมดในเครื่อง? (สำรองไว้แล้วใช่ไหม)') || !await ask('ยืนยันอีกครั้ง: ลบทั้งหมดและกู้คืนไม่ได้')) return;
@@ -370,7 +405,7 @@ const A = {
   doupdate: async () => { if ((S.iform || S.pform || S.nf) && !await ask('มีรายการที่กรอกค้างอยู่ จะหายถ้าอัปเดตตอนนี้ อัปเดตเลยไหม?')) return; updating = true; waitingSW.postMessage('SKIP_WAITING'); },
 };
 const csv = rows => '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-const backupData = () => ({ app: 'mymoney', version: 4, exportedAt: new Date().toISOString(), settings: { ...S.st, pinHash: null }, items: S.items, places: S.places, shopee: S.shopee, debts: S.debts, expenses: S.expenses });
+const backupData = () => ({ app: 'mymoney', version: 5, exportedAt: new Date().toISOString(), settings: { ...S.st, pinHash: null }, items: S.items, places: S.places, shopee: S.shopee, debts: S.debts, expenses: S.expenses });
 async function importBackup(file) {
   let d; try { d = JSON.parse(await file.text()); } catch { return toast('ไฟล์ไม่ใช่ JSON'); }
   const err = L.validateBackup(d); if (err) return toast(err);       // ตรวจก่อนแตะข้อมูลเดิม
@@ -397,6 +432,7 @@ document.addEventListener('input', async e => { const t = e.target, id = t.id;
   else if (S.pform && t.closest('.sheet')) updatePPrev();
 });
 document.addEventListener('change', async e => { const t = e.target, f = t.dataset.f, k = t.dataset.set;
+  if (f && f.startsWith('rf_')) { S.lim = {}; S.rcat = 'custom'; S.rf[f.slice(3)] = f === 'rf_y' ? +t.value : t.value; return render(); }
   if (f) { S.lim = {}; S[f] = f === 'pmin' || f === 'ryear' ? +t.value : t.value; return render(); }
   if (k) { let v = t.value; if (k === 'warnDays') v = Math.max(0, +v || 0); else if (k === 'shopeeDay') v = Math.min(28, Math.max(1, Math.round(+v) || 25)); else v = v.split(',').map(s => s.trim()).filter(Boolean);
     S.st[k] = v; await put('settings', S.st); toast('บันทึกการตั้งค่าแล้ว'); }
@@ -405,8 +441,8 @@ document.addEventListener('change', async e => { const t = e.target, f = t.datas
   if (t.id === 'imp' && t.files[0]) { await importBackup(t.files[0]); t.value = ''; }
 });
 document.addEventListener('visibilitychange', () => { syncI(); syncP(); syncN(); // เก็บร่างที่พิมพ์ค้างไว้ก่อนเสมอ แล้วค่อยล็อก (ร่างไม่หาย)
-  if (document.hidden && S.st?.pinHash) { S.locked = true; S.pinForm = null; } // ล็อก+วาดหน้าล็อกทันทีที่ออกจากแอป (ภาพตัวอย่างในหน้าสลับแอปจะไม่เห็นข้อมูล)
-  render(); });
+  const was = S.locked; if (document.hidden && S.st?.pinHash) { S.locked = true; S.pinForm = null; } // ล็อก+วาดหน้าล็อกทันทีที่ออกจากแอป (ภาพตัวอย่างในหน้าสลับแอปจะไม่เห็นข้อมูล)
+  if (S.locked !== was) render(); });
 
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pin') A.unlock(); if (e.key === 'Escape' && (S.iform || S.pform || S.nf || S.showCmp || S.pinForm)) A.closeform(); });
 let updating = false, waitingSW = null;

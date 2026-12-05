@@ -1,13 +1,13 @@
 // กฎคำนวณทั้งหมดอยู่ที่ไฟล์นี้ (ไม่ยุ่งกับหน้าจอ) เพื่อให้ทดสอบได้ — เงินเก็บเป็นสตางค์ (จำนวนเต็ม)
-export const APP_VERSION = '4.3.2'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
+export const APP_VERSION = '5.0.0'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
 export const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 export const TH_S = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 export const TYPES = [['card','บัตร'],['card_credit','เครดิตคืน'],['transfer_cash','โอน/เงินสด'],['income','รายรับ']];
 export const DEFAULT_SETTINGS = { id:'main', cardCutoffDay:17, cardCutoffTime:'13:00', cardNoTimeRule:'next',
   salaryDay:25, salaryAmount:0, salaryFrom:'', cashRule:'calendar', pinHash:null, lockFails:0, lockUntil:0, lastBackupAt:null, warnDays:90, shopeeDay:25, sources:['Shopee','Lazada','ห้าง','ร้านค้าทั่วไป','อื่นๆ'], splitCount:2,
-  owners:['ส่วนตัว','ภายในบ้าน','ภรรยา','ลูก','ครอบครัว (ใช้ร่วมกัน)'],
-  itemCats:['เครื่องใช้ไฟฟ้า','เฟอร์นิเจอร์/ของใช้บ้าน','ของเด็ก','ของเล่น/โมเดล','เสื้อผ้า/รองเท้า','ยานยนต์/จักรยาน','อุปกรณ์ไอที','ของใช้ส่วนตัว','ประกัน/กรมธรรม์','อื่นๆ'] };
-
+  owners:['ส่วนตัว','ภรรยา','ลูก','ครอบครัว/บ้าน','พ่อแม่'],
+  itemCats:['ของใช้ทั่วไป','ของใช้ภายในบ้าน','ของเล่น/โมเดล','ไอที/อิเล็กทรอนิกส์','เสื้อผ้า/กระเป๋า/รองเท้า','เฟอร์/เครื่องใช้ไฟฟ้า','สุขภาพ/การแพทย์','กีฬา/อุปกรณ์/จักรยาน','ความงาม','รถอุปกรณ์/ของแต่ง','รถเช็คสภาพ/ซ่อม','ประกัน/พรบ/ภาษี','การศึกษา/ค่าเทอม','บ้านเช็คสภาพ/ซ่อม'],
+  expTypes:['ประกัน/พรบ','ภาษี','รถเช็คสภาพ','รถซ่อม','ค่าเทอม','ค่ารักษาพยาบาล','การศึกษา','อื่นๆ'], refs:[] };
 export const pad = n => String(n).padStart(2, '0');
 export function addMonth(ym, n) {
   let [y, m] = ym.split('-').map(Number); m += n - 1; y += Math.floor(m / 12);
@@ -38,7 +38,9 @@ export function toSatang(str) {
   if (+f[2] >= 5) v++;
   return m[1] ? -v : v;
 }
-export const baht = s => (s / 100).toLocaleString('th-TH', { minimumFractionDigits: s % 100 ? 2 : 0, maximumFractionDigits: 2 });
+// สร้าง Intl.NumberFormat แค่ 2 ตัวแล้วใช้ซ้ำ (toLocaleString ทุกครั้งช้ามากบน iPhone เมื่อรายการเยอะ)
+const NF = [0, 2].map(n => new Intl.NumberFormat('th-TH', { minimumFractionDigits: n, maximumFractionDigits: 2 }));
+export const baht = s => NF[s % 100 ? 1 : 0].format(s / 100);
 
 // กฎ C: สรุปเดือน (fixed = ผ่อน+ภาระประจำ เพิ่มในเฟส 3)
 export function summarize(txs, ym, s, fixed = 0) {
@@ -257,4 +259,28 @@ export function splitStore(i, sources = []) {
   const m = String(i.store || '').match(/^\s*([^:：]+?)\s*[:：]\s*(.*)$/);
   if (m) { const hit = sources.find(x => x.toLowerCase() === m[1].toLowerCase()); if (hit) return { source: hit, shop: m[2].trim() }; }
   return { source: '', shop: i.store || '' };
+}
+
+// ---------- v5: รายงานรวมทุกแหล่ง (ของใช้ + ค่าใช้จ่าย + หนี้ผ่อน) ด้วยคีย์ เจ้าของ / หมวด / อ้างอิง ----------
+export const LEGACY_CAT = { car: 'รถ', child: 'ลูก', home: 'บ้าน' };
+export const catLabel = c => LEGACY_CAT[c] || c || '';
+export const expWarranty = (e, today, warnDays = 90) => warranty({ warrantyStart: e.wstart || e.date, warrantyYears: e.wyears, date: e.date }, today, warnDays);
+export function ledgerAll({ items = [], expenses = [], debts = [], shopee = [] } = {}, sources = []) {
+  const out = [];
+  for (const i of items) out.push({ kind: 'item', date: i.date || '', amount: i.price, cat: i.category || '', owner: i.owner || '', ref: i.ref || '', source: splitStore(i, sources).source, sub: '', name: i.name });
+  for (const e of expenses) out.push({ kind: 'exp', date: e.date || '', amount: e.amount, cat: catLabel(e.cat), owner: e.owner || '', ref: e.ref || '', source: '', sub: e.sub || '', name: e.name || e.sub || '' });
+  for (const d of debts) { const b = { kind: 'debt', cat: '', owner: d.owner || '', ref: d.ref || '', source: '' };
+    if (d.down > 0) out.push({ ...b, date: d.downDate || d.start || '', amount: d.down, sub: 'เงินดาวน์', name: d.name });
+    (d.payments || []).forEach((p, k) => out.push({ ...b, date: p, amount: d.monthly, sub: 'ค่างวด', name: `${d.name} งวด ${k + 1}` })); }
+  for (const s of shopee) out.push({ kind: 'item', date: s.date || '', amount: s.price, cat: '', owner: '', ref: '', source: 'Shopee', sub: '', name: s.name });
+  return out;
+}
+// f = { y: ปี ค.ศ. (0 = ทั้งหมด), o: เจ้าของ ('__none' = ยังไม่ระบุ), c: หมวด, r: อ้างอิง ('__any' = มีอ้างอิง), s: แหล่งซื้อ, k: item|exp|debt }
+export const filterLedger = (en, f = {}) => en.filter(e => (!f.y || String(e.date).startsWith(String(f.y))) && (!f.o || (f.o === '__none' ? !e.owner : e.owner === f.o)) && (!f.c || e.cat === f.c)
+  && (!f.r || (f.r === '__any' ? !!e.ref : e.ref === f.r)) && (!f.s || e.source === f.s) && (!f.k || e.kind === f.k));
+export function ledgerSummary(en, year = 0) {
+  const by = k => { const m = {}; for (const e of en) { const key = e[k] || ''; m[key] = (m[key] || 0) + e.amount; } return m; };
+  const byYear = {}, byMonth = Array(12).fill(0); let total = 0;
+  for (const e of en) { total += e.amount; const y = String(e.date).slice(0, 4) || '?'; byYear[y] = (byYear[y] || 0) + e.amount; if (year && y === String(year)) byMonth[+e.date.slice(5, 7) - 1] += e.amount; }
+  return { total, count: en.length, byKind: by('kind'), byCat: by('cat'), byOwner: by('owner'), byRef: by('ref'), bySub: by('sub'), byYear, byMonth };
 }
