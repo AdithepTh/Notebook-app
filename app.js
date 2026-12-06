@@ -5,7 +5,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:50px;text-align:left}
 input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0}
 .sh-body{-webkit-overflow-scrolling:auto;overscroll-behavior:contain;overflow-x:hidden}.sheet{overscroll-behavior:contain}
-body.modal{overflow:hidden;overscroll-behavior:none}` }));
+body.modal{overflow:hidden;overscroll-behavior:none}
+.sg{border:1px solid var(--line);background:var(--card);border-radius:12px;margin:2px 0 10px;overflow:hidden}.sg button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--tx);font:inherit}.sg button:last-child{border-bottom:0}.sg small{display:block;color:var(--mu);font-size:13px}` }));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${L.pad(d.getMonth() + 1)}-${L.pad(d.getDate())}`; };
 const stars = n => n ? '★'.repeat(n) + '☆'.repeat(5 - n) : '';
 const row = (a, b, cls = '') => `<div class="r ${cls}"><span>${a}</span><span>${b}</span></div>`;
@@ -79,11 +80,11 @@ const blankItem = () => ({ name: '', price: '', owner: '', category: '', ref: ''
 function iformHTML() { const f = S.iform, v = k => esc(f[k]), uniq = k => [...new Set(S.items.map(i => i[k]).filter(Boolean))];
   const sel = (id, arr, cur, blank) => `<select id="${id}"><option value="">${blank}</option>${(cur && !arr.includes(cur) ? [...arr, cur] : arr).map(x => `<option ${x === cur ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   return sheet(f.id ? 'แก้ไขของใช้' : 'เพิ่มของใช้', `
-  <input id="i-name" placeholder="ชื่อสิ่งของ เช่น จอคอมพิวเตอร์ 27 นิ้ว" value="${v('name')}"><input id="i-price" inputmode="decimal" placeholder="ราคา (บาท)" value="${v('price')}">
+  <input id="i-name" data-sg="iname" autocomplete="off" placeholder="ชื่อสิ่งของ เช่น จอคอมพิวเตอร์ 27 นิ้ว" value="${v('name')}"><input id="i-price" inputmode="decimal" placeholder="ราคา (บาท)" value="${v('price')}">
   <div class="two">${sel('i-owner', S.st.owners, f.owner, 'เจ้าของ')}${sel('i-cat', S.st.itemCats, f.category, 'หมวด')}</div>
   <div class="two">${sel('i-ref', S.st.refs || [], f.ref, 'อ้างอิง (เช่น รถคันไหน)')}<select id="i-star">${opts([['', '☆ ไม่ติดดาว'], ['y', '★ ติดดาว (ราคาดีสุด)']], f.star)}</select></div>
   <div class="two"><input id="i-loc" list="dl-loc" placeholder="ที่เก็บ/ห้อง" value="${v('location')}"><datalist id="dl-loc">${uniq('location').map(x => `<option value="${esc(x)}">`).join('')}</datalist>${sel('i-status', L.ITEM_STATUS, f.status, 'สถานะ')}</div>
-  <div class="two">${sel('i-source', S.st.sources, f.source, 'ซื้อจาก (เลือก)')}<input id="i-store" placeholder="ชื่อร้าน" value="${v('store')}"></div>
+  <div class="two">${sel('i-source', S.st.sources, f.source, 'ซื้อจาก (เลือก)')}<input id="i-store" data-sg="istore" autocomplete="off" placeholder="ชื่อร้าน" value="${v('store')}"></div>
   ${f.source === 'Shopee' ? `<select id="i-pay">${opts([['general', 'จ่ายทั่วไป (บัตร/โอน/เงินสด)'], ['spay', 'จ่ายด้วย SPayLater (ตัดยอดวันที่ ' + sd() + ')']], f.pay)}</select>${f.pay === 'spay' ? `<div class="two"><input id="i-terms" type="number" min="1" max="60" placeholder="จำนวนงวด (1 = จ่ายครั้งเดียว)" value="${v('terms')}"><input id="i-paid" type="number" min="0" placeholder="จ่ายแล้วกี่งวด (ว่าง = อัตโนมัติ)" value="${v('paid')}"></div>` : ''}` : ''}<label class="mu">วันที่ซื้อ</label><input type="date" id="i-date" value="${v('date')}">
   <div class="two"><input id="i-years" inputmode="decimal" placeholder="ประกัน (ปี) เช่น 0.5 / 1 / 5" value="${v('years')}"><input id="i-sn" placeholder="รุ่น / S-N" value="${v('serial')}"></div>
   <label class="mu">วันเริ่มประกัน (ว่าง = วันที่ซื้อ)</label><input type="date" id="i-wstart" value="${v('wstart')}"><div class="prev" id="iprev"></div>
@@ -272,7 +273,7 @@ function nfHTML() { const f = S.nf, e = !!f.id;
     <input type="number" min="1" max="120" data-k="terms" placeholder="จำนวนงวด เช่น 48" value="${fv('terms')}">${nin('monthly', 'ค่างวดต่อเดือน (บาท)', 'inputmode="decimal"')}${nin('rate', 'หรือ ดอกเบี้ยคงที่ %/ปี (ใช้คำนวณค่างวดถ้าไม่ใส่ค่างวด)', 'inputmode="decimal"')}
     <label class="mu">วันครบกำหนดงวดแรก</label><input type="date" data-k="start" value="${fv('start')}"><label class="mu">จ่ายไปแล้วกี่งวด</label><input type="number" min="0" data-k="paid" value="${fv('paid')}">${nin('note', 'หมายเหตุ')}<div class="prev" id="nprev"></div>
     <button class="btn" data-act="savenf">บันทึก</button>${e ? '<button class="btn del" data-act="delnf">ลบหนี้นี้</button>' : ''}`);
-  return sheet(e ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', `${nin('name', 'รายละเอียด เช่น ประกันรถ / ค่าเทอมเทอม 1')}
+  return sheet(e ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', `${nin('name', 'รายละเอียด เช่น ประกันรถ / ค่าเทอมเทอม 1', 'data-sg="ename" autocomplete="off"')}
     <div class="two">${nsel('cat', S.st.itemCats, 'หมวด')}${nsel('owner', S.st.owners, 'เจ้าของ')}</div><div class="two">${nsel('sub', S.st.expTypes || [], 'ประเภท')}${nsel('ref', S.st.refs || [], 'อ้างอิง (เช่น ชื่อรถ)')}</div>
     <div class="two"><div><label class="mu">วันที่จ่าย</label><input type="date" data-k="date" value="${fv('date')}"></div>${nin('amount', 'จำนวนเงิน (บาท)', 'inputmode="decimal"')}</div>
     <div class="mu">ประกัน/ภาษีที่ต้องต่อทุกปี ใส่วันเริ่มคุ้มครองกับจำนวนปี แอปจะเตือนที่หน้าภาพรวม</div>
@@ -423,7 +424,28 @@ async function saveFile(name, type, text) { const file = new File([text], name, 
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); return true; }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) A[b.dataset.act]?.(b.dataset, b); });
-document.addEventListener('input', async e => { const t = e.target, id = t.id;
+// คำแนะนำจากชื่อที่เคยบันทึก: คำนวณสดตอนพิมพ์จากข้อมูลในหน้าจอ ไม่เก็บดัชนีเพิ่ม (กินหน่วยความจำ/พื้นที่เพิ่มเกือบศูนย์)
+function sgList(kind, q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const m = new Map();
+  for (const x of kind === 'ename' ? S.expenses : S.items) {
+    const key = (kind === 'istore' ? L.splitStore(x, S.st.sources).shop : kind === 'ename' ? x.name || x.sub : x.name || '').trim(), lk = key.toLowerCase();
+    if (!key || !lk.includes(q)) continue;
+    const e = m.get(lk) || { text: key, n: 0, last: null }; e.n++;
+    if (!e.last || (x.date || '') > (e.last.date || '')) { e.last = x; e.text = key; } m.set(lk, e);
+  }
+  const l = [...m.values()].sort((a, b) => b.text.toLowerCase().startsWith(q) - a.text.toLowerCase().startsWith(q) || b.n - a.n || (b.last.date || '').localeCompare(a.last.date || ''));
+  return l.length === 1 && l[0].text.toLowerCase() === q ? [] : l.slice(0, 6);
+}
+function sgShow(t) {
+  t.nextElementSibling?.classList.contains('sg') && t.nextElementSibling.remove();
+  const l = sgList(t.dataset.sg, t.value); if (!l.length) return;
+  const sub = e => t.dataset.sg === 'istore' ? `${e.n} รายการ` : `${e.last.date ? L.dateTH(e.last.date) : ''} · ${L.baht(e.last.price ?? e.last.amount)}${t.dataset.sg === 'iname' && e.last.store ? ' · ' + e.last.store : ''}${e.n > 1 ? ` · ${e.n} ครั้ง` : ''}`;
+  t.insertAdjacentHTML('afterend', `<div class="sg">${l.map(e => `<button type="button" data-sgv="${esc(e.text)}">${esc(e.text)}<small>${esc(sub(e))}</small></button>`).join('')}</div>`);
+}
+document.addEventListener('pointerdown', e => { const b = e.target.closest('.sg button'); if (!b) return; e.preventDefault(); const box = b.parentElement, inp = box.previousElementSibling; inp.value = b.dataset.sgv; box.remove(); inp.focus(); });
+document.addEventListener('focusout', e => { if (e.target.dataset?.sg) setTimeout(() => { const n = e.target.nextElementSibling; if (n?.classList.contains('sg')) n.remove(); }, 200); });
+document.addEventListener('input', async e => { const t = e.target, id = t.id; if (t.dataset?.sg) sgShow(t);
   if (id === 'iq') { S.lim = {}; S.iq = t.value; document.getElementById('ilist').innerHTML = itemListHTML(); }
   else if (id === 'tq') { S.lim = {}; S.tq = t.value; document.getElementById('tres').innerHTML = tresHTML(); }
   else if (id === 'pq') { S.lim = {}; S.pq = t.value; document.getElementById('plist').innerHTML = provListHTML(); }
