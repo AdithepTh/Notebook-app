@@ -187,6 +187,7 @@ const vSettings = () => `<div class="card"><b>ค่าตั้งต้น</b>
   <button class="btn" data-act="exportJson">สำรองทั้งหมดเป็น JSON</button><button class="btn alt" data-act="exportCsvI">ส่งออกของใช้ (CSV/Excel)</button><button class="btn alt" data-act="exportCsvP">ส่งออกท่องเที่ยว (CSV/Excel)</button><button class="btn alt" data-act="exportShopee">ส่งออกยอดผ่อน Shopee รายเดือน (CSV)</button>
   <button class="btn alt" data-act="import">นำเข้าจากไฟล์ JSON</button><input type="file" id="imp" accept=".json,application/json" hidden></div>
   <div class="card"><b>ปฏิทิน (iPhone)</b><div class="mu">ส่งออกวันหมดประกัน/หมดอายุเป็นไฟล์ .ics แล้วเปิดด้วยแอปปฏิทิน</div><button class="btn alt" data-act="exportIcs">ส่งออกวันครบกำหนด (.ics)</button></div>
+  <div class="card"><b>อัปเดตแอป</b><div class="mu">เวอร์ชันในเครื่องนี้: ${L.APP_VERSION}</div><button class="btn alt" data-act="chkupd">🔄 ตรวจสอบเวอร์ชันใหม่</button></div>
   <div class="card"><button class="btn del" data-act="wipe">ลบข้อมูลทั้งหมด</button></div><div class="mu" style="text-align:center">เวอร์ชัน ${L.APP_VERSION} · วาดหน้าล่าสุด ${S.renderMs ?? '-'} มิลลิวินาที</div>`;
 function pinFormHTML() { const m = S.pinForm, has = !!S.st.pinHash;
   return sheet(m === 'remove' ? 'ปิดการล็อกแอป' : has ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน', `${has ? `<input id="pin0" type="password" autocomplete="off" maxlength="${L.PASS_MAX}" placeholder="รหัสเดิม">` : ''}
@@ -403,6 +404,15 @@ const A = {
   import: () => document.getElementById('imp').click(),
   async wipe() { if (!await ask('ลบข้อมูลทั้งหมดในเครื่อง? (สำรองไว้แล้วใช่ไหม)') || !await ask('ยืนยันอีกครั้ง: ลบทั้งหมดและกู้คืนไม่ได้')) return;
     for (const n of ['items', 'places', 'shopee', 'debts', 'expenses']) await clear(n); S.items = []; S.places = []; S.shopee = []; S.debts = []; S.expenses = []; S.cmp = []; render(); },
+  async chkupd() {
+    toast('กำลังตรวจสอบ…'); let remote = '';
+    try { const r = await fetch('sw.js?c=' + Date.now(), { cache: 'reload' }); remote = ((await r.text()).match(/mymoney-([\d.]+)/) || [])[1] || ''; } catch {}
+    if (!remote) return toast('ตรวจไม่ได้ ตอนนี้อาจออฟไลน์อยู่');
+    try { await (await navigator.serviceWorker?.getRegistration())?.update(); } catch {}
+    for (let i = 0; i < 24 && !document.querySelector('.upd'); i++) await new Promise(r => setTimeout(r, 250));
+    if (document.querySelector('.upd')) return toast(`มีเวอร์ชัน ${remote} พร้อมอัปเดต กดแบนเนอร์ด้านล่าง`);
+    toast(remote !== L.APP_VERSION ? `เว็บเป็นเวอร์ชัน ${remote} แต่เครื่องนี้ ${L.APP_VERSION} — รอสักครู่แล้วกดตรวจอีกครั้ง` : `เป็นเวอร์ชันล่าสุดแล้ว (${L.APP_VERSION})`);
+  },
   doupdate: async () => { if ((S.iform || S.pform || S.nf) && !await ask('มีรายการที่กรอกค้างอยู่ จะหายถ้าอัปเดตตอนนี้ อัปเดตเลยไหม?')) return; updating = true; waitingSW.postMessage('SKIP_WAITING'); },
 };
 const csv = rows => '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
