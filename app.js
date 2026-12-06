@@ -447,14 +447,17 @@ function sgList(kind, q) {
   const l = [...m.values()].sort((a, b) => b.text.toLowerCase().startsWith(q) - a.text.toLowerCase().startsWith(q) || b.n - a.n || (b.last.date || '').localeCompare(a.last.date || ''));
   return l.length === 1 && l[0].text.toLowerCase() === q ? [] : l.slice(0, 6);
 }
+function sgClose(t) { const a = t.closest('.two') || t, n = a.nextElementSibling; if (n?.classList.contains('sg')) n.remove(); }
 function sgShow(t) {
-  t.nextElementSibling?.classList.contains('sg') && t.nextElementSibling.remove();
+  sgClose(t);
   const l = sgList(t.dataset.sg, t.value); if (!l.length) return;
   const sub = e => t.dataset.sg === 'istore' ? `${e.n} รายการ` : `${e.last.date ? L.dateTH(e.last.date) : ''} · ${L.baht(e.last.price ?? e.last.amount)}${t.dataset.sg === 'iname' && e.last.store ? ' · ' + e.last.store : ''}${e.n > 1 ? ` · ${e.n} ครั้ง` : ''}`;
-  t.insertAdjacentHTML('afterend', `<div class="sg">${l.map(e => `<button type="button" data-sgv="${esc(e.text)}">${esc(e.text)}<small>${esc(sub(e))}</small></button>`).join('')}</div>`);
+  const anc = t.closest('.two') || t;
+  anc.insertAdjacentHTML('afterend', `<div class="sg">${l.map(e => `<button type="button" data-sgv="${esc(e.text)}">${esc(e.text)}<small>${esc(sub(e))}</small></button>`).join('')}</div>`);
+  anc.nextElementSibling._inp = t;
 }
-document.addEventListener('pointerdown', e => { const b = e.target.closest('.sg button'); if (!b) return; e.preventDefault(); const box = b.parentElement, inp = box.previousElementSibling; inp.value = b.dataset.sgv; box.remove(); inp.focus(); });
-document.addEventListener('focusout', e => { if (e.target.dataset?.sg) setTimeout(() => { const n = e.target.nextElementSibling; if (n?.classList.contains('sg')) n.remove(); }, 200); });
+document.addEventListener('pointerdown', e => { const b = e.target.closest('.sg button'); if (!b) return; e.preventDefault(); const box = b.parentElement, inp = box._inp; if (!inp) return; inp.value = b.dataset.sgv; box.remove(); inp.focus(); });
+document.addEventListener('focusout', e => { if (e.target.dataset?.sg) setTimeout(() => sgClose(e.target), 200); });
 document.addEventListener('input', async e => { const t = e.target, id = t.id; if (t.dataset?.sg) sgShow(t);
   if (id === 'iq') { S.lim = {}; S.iq = t.value; document.getElementById('ilist').innerHTML = itemListHTML(); }
   else if (id === 'tq') { S.lim = {}; S.tq = t.value; document.getElementById('tres').innerHTML = tresHTML(); }
