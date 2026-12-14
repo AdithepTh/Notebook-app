@@ -20,9 +20,9 @@ const ask = (msg, { text, val = '', okLabel = 'ตกลง' } = {}) => new Prom
 function toast(t) { const e = document.createElement('div'); e.className = 'toast'; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 1800); }
 
 // ---------- ฐานข้อมูลในเครื่อง (IndexedDB) ----------
-const STORES = ['settings', 'items', 'places', 'shopee', 'debts', 'expenses'];
+const STORES = ['settings', 'items', 'places', 'shopee', 'debts', 'expenses', 'trips', 'tcosts'];
 let db;
-const openDB = () => new Promise((ok, no) => { const r = indexedDB.open('mymoney', 5);
+const openDB = () => new Promise((ok, no) => { const r = indexedDB.open('mymoney', 6);
   r.onupgradeneeded = () => STORES.forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: 'id' }); });
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
 const run = (n, mode, f) => new Promise((ok, no) => { const t = db.transaction(n, mode); const o = f(t.objectStore(n));
@@ -32,12 +32,12 @@ const put = (n, v) => run(n, 'readwrite', s => s.put(v));
 const del = (n, id) => run(n, 'readwrite', s => s.delete(id));
 const clear = n => run(n, 'readwrite', s => s.clear());
 
-const S = { st: null, items: [], places: [], shopee: [], debts: [], expenses: [], nf: null, showDone: false, showDoneD: false, lim: {}, ecat: '', rcat: 'all', rf: { y: 0, o: '', c: '', r: '', s: '', k: '' }, ryear: +today().slice(0, 4), view: 'home', sb: innerWidth >= 900, locked: false, pinForm: null, iform: null, pform: null,
+const S = { st: null, trips: [], tcosts: [], trip: '', ttab: 'stay', tf: null, cf: null, items: [], places: [], shopee: [], debts: [], expenses: [], nf: null, showDone: false, showDoneD: false, lim: {}, ecat: '', rcat: 'all', rf: { y: 0, o: '', c: '', r: '', s: '', k: '' }, ryear: +today().slice(0, 4), view: 'home', sb: innerWidth >= 900, locked: false, pinForm: null, iform: null, pform: null,
   iq: '', iown: '', istat: '', isort: 'new', iset: '', cmp: [], showCmp: false, prov: '', tscope: 'th', pscope: 'th', pq: '', ptype: '', pmin: 0, pdist: '', tq: '' };
 async function load() {
   db = await openDB();
   const s0 = (await all('settings'))[0]; S.st = { ...L.DEFAULT_SETTINGS, ...(s0 || {}) }; if (!s0) await put('settings', S.st);
-  S.items = await all('items'); S.places = await all('places'); S.shopee = await all('shopee'); S.debts = await all('debts'); S.expenses = await all('expenses'); S.locked = !!S.st.pinHash; navigator.storage?.persist?.();
+  S.items = await all('items'); S.places = await all('places'); S.shopee = await all('shopee'); S.debts = await all('debts'); S.expenses = await all('expenses'); S.trips = await all('trips'); S.tcosts = await all('tcosts'); S.locked = !!S.st.pinHash; navigator.storage?.persist?.();
 }
 const wOf = i => L.warranty(i, today(), S.st.warnDays);
 const WCOL = { ok: 'ok', soon: 'warn', out: 'bad', none: 'mu', expired_product: 'bad' };
@@ -100,8 +100,11 @@ function updateIPrev() { syncI(); const f = S.iform, p = document.getElementById
 
 // ---------- ท่องเที่ยว (ในประเทศ 77 จังหวัด + ต่างประเทศ) ----------
 const areaOf = p => p.scope === 'abroad' ? p.country : p.province;
+const tripOf = id => S.trips.find(t => t.id === id);
+const fref = l => l.fcur && l.famt != null ? `อ้างอิง ${(+l.famt).toLocaleString('en-US')} ${l.fcur}` : '';
+const tripBits = p => p.tripId ? ['🧳 ' + (tripOf(p.tripId)?.name || 'ทริป'), L.payLabel(p.pstatus), fref(p)].filter(Boolean) : [];
 const placeRow = (p, showArea) => `<div class="tx" data-act="editp" data-id="${p.id}"><div style="flex:1"><b>${L.PLACE_ICON[p.type]} ${esc(p.name)}</b> ${L.isWant(p) ? '<span class="chip on">📌 อยากไป</span>' : `<span class="warn">${stars(p.rating)}</span>${p.revisit ? ' <span class="ok">⭐ ไปซ้ำได้</span>' : ''}`}
-  <div class="mu">${[showArea && (p.scope === 'abroad' ? '🌏 ' : '') + areaOf(p), p.district, L.placeRange(p), p.cost != null && L.baht(p.cost) + ' บาท', ...(p.tags || []).map(t => '#' + t)].filter(Boolean).map(esc).join(' · ')}</div>
+  <div class="mu">${[showArea && (p.scope === 'abroad' ? '🌏 ' : '') + areaOf(p), p.district, L.placeRange(p), p.cost != null && L.baht(p.cost) + ' บาท', ...tripBits(p), ...(p.tags || []).map(t => '#' + t)].filter(Boolean).map(esc).join(' · ')}</div>
   ${p.note ? `<div class="mu">${esc(p.note.slice(0, 100))}</div>` : ''}${linkHTML(p)}${p.type === 'stay' ? nearHTML(p) : ''}${L.isWant(p) ? `<button class="chip" data-act="visited" data-id="${p.id}">✓ ไปแล้ว</button>` : ''}</div></div>`;
 const safeUrl = u => /^https?:\/\//i.test(u || '') ? esc(u) : '';
 const linkHTML = p => [[p.mapLink || p.link, '🗺️ แผนที่'], [p.fbLink, '🔗 ลิงก์']].filter(([u]) => safeUrl(u)).map(([u, l]) => `<a data-act="noop" href="${safeUrl(u)}" target="_blank" rel="noopener noreferrer" style="margin-right:10px">${l}</a>`).join('');
@@ -116,9 +119,14 @@ function vTravel() { const vis = L.visitedProvinces(S.places), cn = L.visitedCou
   return `<input id="tq" placeholder="ค้นหาทั้งหมด: จังหวัด/ประเทศ/อำเภอ/ชื่อที่/แท็ก/รีวิว" value="${esc(S.tq)}">
   <div class="seg3" style="grid-template-columns:1fr 1fr"><button class="${th ? 'on' : ''}" data-act="tscope" data-v="th">🇹🇭 ในประเทศ</button><button class="${th ? '' : 'on'}" data-act="tscope" data-v="abroad">🌏 ต่างประเทศ</button></div>
   <div class="card"><b>${th ? `ไปแล้ว ${vis.size}/77 จังหวัด` : `ไปแล้ว ${cn.size} ประเทศ`}</b>${th ? `<div class="bar" style="width:${vis.size / 77 * 100}%;background:var(--mint)"></div>` : ''}</div>
-  ${wishHTML()}<div id="tres">${tresHTML()}</div>`; }
+  ${tripsHTML()}${wishHTML()}<div id="tres">${tresHTML()}</div>`; }
+function tripSum(t) { return L.tripSummary(t, S.places, S.tcosts); }
+function tripsHTML() { const l = [...S.trips].sort((a, b) => (b.start || '').localeCompare(a.start || ''));
+  return `<div class="card"><b>🧳 ทริป (${l.length})</b>${l.map(t => { const sm = tripSum(t), n = sm.tbc.length;
+    return `<div class="tx" data-act="opentrip" data-id="${t.id}"><div style="flex:1"><b>${esc(t.name)}</b><div class="mu">${[t.area, t.start && L.dateTH(t.start) + (t.end ? ' – ' + L.dateTH(t.end) : ''), `ที่พัก ${S.places.filter(p => p.tripId === t.id && p.type === 'stay').length}`].filter(Boolean).map(esc).join(' · ')}</div>${n ? `<div class="warn" style="font-size:13px">⚠️ รอยืนยัน ${n} รายการ</div>` : ''}</div><div style="text-align:right">${L.baht(sm.total)}<div class="mu">บาท</div></div></div>`; }).join('') || '<div class="mu">รวมที่พัก ค่าตั๋ว ค่าใช้จ่ายของการเดินทางครั้งเดียวไว้ที่เดียว</div>'}
+  <button class="btn alt" data-act="addtrip">＋ สร้างทริป</button></div>`; }
 function wishHTML() { const w = S.places.filter(L.isWant), y = +today().slice(0, 4);
-  return `<div class="card"><b>💰 ค่าเที่ยวที่ใช้ไป</b>${row('ทั้งหมด', baht2(L.travelSpend(S.places)))}${row('ปี ' + (y + 543), baht2(L.travelSpend(S.places, y)))}</div>${w.length ? `<div class="card"><b>📌 อยากไป (${w.length})</b>${pg('wish', w).map(p => placeRow(p, true)).join('')}${moreBtn('wish', w.length)}</div>` : ''}`; }
+  return `<div class="card"><b>💰 ค่าเที่ยวที่ใช้ไป</b>${row('ทั้งหมด', baht2(L.travelSpend(S.places, 0, S.tcosts)))}${row('ปี ' + (y + 543), baht2(L.travelSpend(S.places, y, S.tcosts)))}</div>${w.length ? `<div class="card"><b>📌 อยากไป (${w.length})</b>${pg('wish', w).map(p => placeRow(p, true)).join('')}${moreBtn('wish', w.length)}</div>` : ''}`; }
 function provListHTML() { const l = L.filterPlaces(S.places, { ...(S.pscope === 'th' ? { province: S.prov } : { country: S.prov }), type: S.ptype, minRating: S.pmin, district: S.pdist, q: S.pq });
   if (!l.length) return '<div class="mu">ไม่พบบันทึก แตะ + เพื่อเพิ่ม</div>';
   let left = PAGE, skip = curP('pl', l.length) * PAGE; return L.PLACE_TYPES.map(([k, lb]) => { const g = l.filter(p => p.type === k); if (!g.length || left <= 0) return ''; if (skip >= g.length) { skip -= g.length; return ''; } const sh = g.slice(skip, skip + left); skip = 0; left -= sh.length; return `<div class="mu" style="margin-top:8px">${lb} · ${g.length}</div>${sh.map(p => placeRow(p, false)).join('')}`; }).join('') + moreBtn('pl', l.length); }
@@ -131,7 +139,9 @@ function vProv() { const p = S.prov, th = S.pscope === 'th', mine = S.places.fil
   <div class="two"><select data-f="pmin">${opts([[0, 'ทุกคะแนน'], [3, '★3 ขึ้นไป'], [4, '★4 ขึ้นไป'], [5, '★5 เท่านั้น']], S.pmin)}</select><select data-f="pdist">${opts([['', th ? 'ทุกอำเภอ/ย่าน' : 'ทุกเมือง/ย่าน'], ...dists.map(x => [x, x])], S.pdist)}</select></div>
   <div class="card" id="plist">${provListHTML()}</div>`; }
 const blankPlace = () => { const inArea = S.view === 'prov', scope = inArea ? S.pscope : S.tscope;
-  return { scope, type: 'stay', province: inArea && scope === 'th' ? S.prov : '', country: inArea && scope === 'abroad' ? S.prov : '', district: '', name: '', date: today(), dateEnd: '', rating: '0', cost: '', near: '', tags: '', status: 'visited', mapLink: '', fbLink: '', revisit: '', note: '' }; };
+  const b = { scope, type: 'stay', province: inArea && scope === 'th' ? S.prov : '', country: inArea && scope === 'abroad' ? S.prov : '', district: '', name: '', date: today(), dateEnd: '', rating: '0', cost: '', near: '', tags: '', status: 'visited', mapLink: '', fbLink: '', revisit: '', note: '', tripId: '', pstatus: '', fcur: '', famt: '' };
+  if (S.view === 'trip' && tripOf(S.trip)) { const t = tripOf(S.trip), th = t.scope === 'th'; Object.assign(b, { tripId: t.id, scope: th ? 'th' : 'abroad', province: th ? t.area : '', country: th ? '' : t.area, type: S.ttab === 'place' ? 'food' : 'stay', date: S.ttab === 'place' ? '' : t.start || today(), pstatus: 'unpaid' }); }
+  return b; };
 function pformHTML() { const f = S.pform, v = k => esc(f[k]), th = f.scope !== 'abroad', [l1, l2] = L.PLACE_DATE_LABELS[f.type], want = f.status === 'want';
   const stays = S.places.filter(p => p.type === 'stay' && p.id !== f.id && (th ? p.scope !== 'abroad' && p.province === f.province : p.scope === 'abroad' && p.country === f.country));
   const countries = [...new Set([...L.COUNTRY_SUGGEST, ...S.places.map(p => p.country).filter(Boolean)])];
@@ -144,16 +154,57 @@ function pformHTML() { const f = S.pform, v = k => esc(f[k]), th = f.scope !== '
   <input id="p-dist" placeholder="${th ? 'อำเภอ/ย่าน เช่น บางแสน' : 'เมือง/ย่าน เช่น โตเกียว ชินจูกุ'}" value="${v('district')}"><input id="p-name" placeholder="ชื่อที่พัก / ร้าน / สถานที่ / ทริป" value="${v('name')}">
   ${want ? '<div class="mu">เก็บไว้เตือนว่าต้องไป — ไปแล้วกด “✓ ไปแล้ว” ที่รายการเพื่อใส่วันที่และรีวิว</div>' : `<label class="mu">${l1}</label><input type="date" id="p-date" value="${v('date')}">${l2 ? `<label class="mu">${l2}</label><input type="date" id="p-dateend" value="${v('dateEnd')}">` : ''}<div class="prev" id="pprev"></div>`}
   ${want ? '' : `<select id="p-rate">${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}" ${+f.rating === n ? 'selected' : ''}>${n ? stars(n) : 'ไม่ให้คะแนน'}</option>`).join('')}</select>
-  <input id="p-cost" inputmode="decimal" placeholder="ค่าใช้จ่ายรวมที่ใช้ไป (บาท)" value="${v('cost')}">${f.type === 'food' || f.type === 'stay' ? `<select id="p-rev">${opts([['', 'ไปซ้ำไหม? (ไม่ระบุ — ★4 ขึ้นไปแนะนำอัตโนมัติ)'], ['y', '⭐ ดี ไปซ้ำได้'], ['n', 'ไม่ไปซ้ำ']], f.revisit)}</select>` : ''}`}
+  <input id="p-cost" inputmode="decimal" placeholder="ค่าใช้จ่ายรวมที่ใช้ไป (บาท)" value="${v('cost')}">${f.type === 'food' || f.type === 'stay' ? `<select id="p-rev">${opts([['', 'ไปซ้ำไหม? (ไม่ระบุ — ★4 ขึ้นไปแนะนำอัตโนมัติ)'], ['y', '⭐ ดี ไปซ้ำได้'], ['n', 'ไม่ไปซ้ำ']], f.revisit)}</select>` : ''}
+  ${S.trips.length ? `<select id="p-trip">${opts([['', 'ไม่ผูกกับทริป'], ...S.trips.map(t => [t.id, '🧳 ' + t.name])], f.tripId)}</select>` : ''}
+  ${f.tripId ? `<select id="p-pst">${opts(L.PAY_STATUS, f.pstatus || 'unpaid')}</select><div class="two"><input id="p-fcur" placeholder="สกุลเงินที่จ่ายจริง เช่น JPY" value="${v('fcur')}"><input id="p-famt" inputmode="decimal" placeholder="ยอดอ้างอิงสกุลนั้น" value="${v('famt')}"></div><div class="mu">ยอดอ้างอิงไม่ถูกรวมกับบาท · ช่องบาทเว้นว่างได้ถ้ายังไม่ทราบยอด</div>` : ''}`}
   ${f.type !== 'stay' && stays.length ? `<select id="p-near"><option value="">ใกล้ที่พักไหน (ไม่บังคับ)</option>${stays.map(s => `<option value="${s.id}" ${s.id === f.near ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select>` : ''}
   <input id="p-tags" placeholder="แท็ก เช่น ทะเล, ครอบครัว (คั่นด้วย ,)" value="${v('tags')}"><input id="p-map" placeholder="ลิงก์ Google Maps" value="${v('mapLink')}"><input id="p-fb" placeholder="ลิงก์ Facebook / เพจ / เว็บ" value="${v('fbLink')}">
   <textarea id="p-note" rows="3" placeholder="${want ? 'ทำไมอยากไป / เมนูที่อยากลอง' : 'รีวิวหลังไป เช่น ห้องสะอาด อาหารอร่อย ที่จอดรถ'}">${v('note')}</textarea>
   <button class="btn" data-act="savep">บันทึก</button>${f.id ? '<button class="btn del" data-act="delp">ลบบันทึกนี้</button>' : ''}`); }
 function syncP() { const g = i => document.getElementById(i)?.value; if (!document.getElementById('p-name') || !S.pform) return; const f = S.pform;
-  Object.assign(f, { province: g('p-prov') ?? f.province, country: g('p-country') ?? f.country, district: g('p-dist'), name: g('p-name'), date: g('p-date') ?? f.date, dateEnd: g('p-dateend') ?? f.dateEnd, rating: g('p-rate') ?? f.rating, cost: g('p-cost') ?? f.cost, near: g('p-near') ?? f.near, tags: g('p-tags'), mapLink: g('p-map'), fbLink: g('p-fb'), revisit: g('p-rev') ?? f.revisit, note: g('p-note') }); if (f.status === 'want') { f.date = g('p-date') ?? f.date; } }
+  Object.assign(f, { province: g('p-prov') ?? f.province, country: g('p-country') ?? f.country, district: g('p-dist'), name: g('p-name'), date: g('p-date') ?? f.date, dateEnd: g('p-dateend') ?? f.dateEnd, rating: g('p-rate') ?? f.rating, cost: g('p-cost') ?? f.cost, near: g('p-near') ?? f.near, tags: g('p-tags'), mapLink: g('p-map'), fbLink: g('p-fb'), revisit: g('p-rev') ?? f.revisit, note: g('p-note'), tripId: g('p-trip') ?? f.tripId, pstatus: g('p-pst') ?? f.pstatus, fcur: g('p-fcur') ?? f.fcur, famt: g('p-famt') ?? f.famt }); if (f.status === 'want') { f.date = g('p-date') ?? f.date; } }
 function updatePPrev() { syncP(); const f = S.pform, p = document.getElementById('pprev'); if (!p) return; const [l1, l2] = L.PLACE_DATE_LABELS[f.type];
   p.style.display = l2 && f.date ? '' : 'none'; if (!l2 || !f.date) return;
   p.textContent = !f.dateEnd ? `ยังไม่ได้ใส่${l2}` : f.dateEnd < f.date ? `⚠️ ${l2}ต้องไม่ก่อน${l1}` : L.placeRange({ type: f.type, date: f.date, dateEnd: f.dateEnd }); }
+
+// ---------- ทริป (รวมที่พัก + ค่าใช้จ่ายของการเดินทางครั้งเดียว) ----------
+const PCLS = { paid: 'ok', unpaid: 'bad', onsite: 'warn', tbc: 'warn' };
+const payTag = k => `<span class="${PCLS[k || 'paid']}">${L.payLabel(k)}</span>`;
+const lineRow = l => `<div class="tx" data-act="${l.src === 'stay' ? 'editp' : 'editcost'}" data-id="${l.id}"><div style="flex:1"><b>${esc(l.name)}</b><div class="mu">${[l.cat, l.date && L.dateTH(l.date), fref(l)].filter(Boolean).map(esc).join(' · ')}</div></div><div style="text-align:right">${l.amount == null ? '<span class="mu">ไม่ระบุยอด</span>' : L.baht(l.amount)}<div style="font-size:13px">${payTag(l.pstatus)}</div></div></div>`;
+function vTrip() { const t = tripOf(S.trip); if (!t) return '<div class="card mu">ไม่พบทริป</div>';
+  const sm = tripSum(t), bs = sm.byStatus, days = t.start && t.end && t.end >= t.start ? Math.round((Date.parse(t.end) - Date.parse(t.start)) / 864e5) + 1 : 0, tab = S.ttab;
+  const stays = S.places.filter(p => p.tripId === t.id && p.type === 'stay').sort((a, b) => (a.date || '').localeCompare(b.date || '')), others = S.places.filter(p => p.tripId === t.id && p.type !== 'stay');
+  const costs = sm.lines.filter(l => l.src === 'cost').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  const tabs = [['stay', `🏨 ที่พัก (${stays.length})`], ['cost', `🧾 ค่าใช้จ่าย (${costs.length})`], ['place', `🍜 ที่กิน/เที่ยว (${others.length})`], ['sum', '📊 สรุป']];
+  const body = tab === 'stay' ? `<div class="card">${stays.map(p => placeRow(p, false)).join('') || '<div class="mu">ยังไม่มีที่พัก</div>'}<button class="btn alt" data-act="add">＋ เพิ่มที่พัก</button></div>`
+    : tab === 'cost' ? `<div class="card">${costs.map(lineRow).join('') || '<div class="mu">ยังไม่มีค่าใช้จ่ายอื่น (ตั๋วเครื่องบิน ประกัน รถเช่า อาหาร ฯลฯ) · ค่าที่พักอยู่ในแท็บที่พัก</div>'}<button class="btn alt" data-act="add">＋ เพิ่มค่าใช้จ่าย</button></div>`
+    : tab === 'place' ? `<div class="card">${others.map(p => placeRow(p, false)).join('') || '<div class="mu">ยังไม่มีร้านอาหาร/ที่เที่ยวของทริปนี้</div>'}<button class="btn alt" data-act="add">＋ เพิ่มร้าน/ที่เที่ยว</button></div>`
+    : `<div class="card"><b>ตามหมวด</b>${Object.entries(sm.byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => row(esc(k), baht2(v))).join('') || '<div class="mu">ยังไม่มียอด</div>'}</div>
+      <div class="card"><b>ตามวัน</b>${Object.entries(sm.byDay).sort().map(([k, v]) => row(L.dateTH(k), baht2(v))).join('') || '<div class="mu">ยังไม่มียอดที่ระบุวัน</div>'}</div>
+      ${Object.keys(sm.foreign).length ? `<div class="card"><b>อ้างอิงสกุลเงินที่จ่ายจริง</b>${Object.entries(sm.foreign).map(([k, v]) => row(esc(k), v.toLocaleString('en-US'))).join('')}<div class="mu">เป็นข้อมูลอ้างอิงเท่านั้น ไม่รวมกับยอดบาท</div></div>` : ''}`;
+  return `<div class="nav2"><button data-act="view" data-v="travel">‹</button><b>${esc(t.name)}</b><button data-act="edittrip" aria-label="แก้ไขทริป">✎</button></div>
+  <div class="mu">${[t.area, t.start && L.dateTH(t.start) + (t.end ? ' – ' + L.dateTH(t.end) : ''), days && days + ' วัน', t.pax].filter(Boolean).map(esc).join(' · ')}</div>
+  <div class="card"><b>💰 รวมทั้งทริป ${baht2(sm.total)}</b>${row('จ่ายแล้ว', baht2(bs.paid), 'ok')}${bs.unpaid ? row('ยังไม่จ่าย', baht2(bs.unpaid), 'bad') : ''}${bs.onsite ? row('จ่ายหน้างาน', baht2(bs.onsite), 'warn') : ''}${bs.tbc ? row('รอยืนยัน', baht2(bs.tbc), 'warn') : ''}
+  ${sm.tbc.length ? `<div class="warn" style="font-size:14px">⚠️ รอยืนยัน ${sm.tbc.length} รายการ: ${sm.tbc.map(l => esc(l.name)).join(', ')}</div>` : ''}${sm.noAmount.length ? `<div class="warn" style="font-size:14px">⚠️ ยังไม่ระบุยอด ${sm.noAmount.length} รายการ ยอดรวมยังไม่ครบ</div>` : ''}${t.note ? `<div class="mu">${esc(t.note.slice(0, 200))}</div>` : ''}</div>
+  <div class="chips wrap">${tabs.map(([k, l]) => `<button class="chip ${tab === k ? 'on' : ''}" data-act="ttab" data-v="${k}">${l}</button>`).join('')}</div>${body}`; }
+const blankTrip = () => ({ name: '', scope: 'abroad', area: '', start: today(), end: '', pax: '', note: '' });
+function tformHTML() { const f = S.tf, v = k => esc(f[k]), th = f.scope === 'th', countries = [...new Set([...L.COUNTRY_SUGGEST, ...S.trips.map(t => t.scope !== 'th' && t.area).filter(Boolean)])];
+  return sheet(f.id ? 'แก้ไขทริป' : 'สร้างทริป', `<div class="seg3" style="grid-template-columns:1fr 1fr"><button class="${th ? 'on' : ''}" data-act="tfscope" data-v="th">🇹🇭 ในประเทศ</button><button class="${th ? '' : 'on'}" data-act="tfscope" data-v="abroad">🌏 ต่างประเทศ</button></div>
+  <input id="t-name" placeholder="ชื่อทริป เช่น เที่ยวทะเลกับครอบครัว" value="${v('name')}">
+  ${th ? `<select id="t-area"><option value="">เลือกจังหวัดหลัก</option>${Object.entries(L.PROVINCES).map(([r, ps]) => `<optgroup label="ภาค${r}">${ps.map(p => `<option ${p === f.area ? 'selected' : ''}>${p}</option>`).join('')}</optgroup>`).join('')}</select>` : `<input id="t-area" list="dl-cty2" placeholder="ประเทศ เช่น ญี่ปุ่น" value="${v('area')}"><datalist id="dl-cty2">${countries.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`}
+  <label class="mu">วันเริ่มทริป</label><input type="date" id="t-start" value="${v('start')}"><label class="mu">วันกลับ</label><input type="date" id="t-end" value="${v('end')}">
+  <input id="t-pax" placeholder="ผู้เดินทาง เช่น พ่อ แม่ ลูก" value="${v('pax')}"><textarea id="t-note" rows="3" placeholder="บันทึกรวมของทริป เช่น สรุปความประทับใจ ข้อควรจำครั้งหน้า">${v('note')}</textarea>
+  <button class="btn" data-act="savetrip">บันทึก</button>${f.id ? '<button class="btn del" data-act="deltrip">ลบทริป</button>' : ''}`); }
+function syncT() { const g = i => document.getElementById(i)?.value; if (!S.tf || !document.getElementById('t-name')) return; Object.assign(S.tf, { name: g('t-name'), area: g('t-area') ?? S.tf.area, start: g('t-start'), end: g('t-end'), pax: g('t-pax'), note: g('t-note') }); }
+const blankCost = () => ({ tripId: S.trip, cat: 'ตั๋วเครื่องบิน', name: '', date: tripOf(S.trip)?.start || today(), amount: '', pstatus: 'unpaid', fcur: '', famt: '', note: '' });
+function cformHTML() { const f = S.cf, v = k => esc(f[k]);
+  return sheet(f.id ? 'แก้ไขค่าใช้จ่ายทริป' : 'เพิ่มค่าใช้จ่ายทริป', `<select id="c-cat">${opts(L.TRIP_CATS.map(c => [c, c]), f.cat)}</select>
+  <input id="c-name" placeholder="รายการ เช่น ขาไป 24 ธ.ค. (3 คน)" value="${v('name')}"><label class="mu">วันที่จ่าย/ใช้</label><input type="date" id="c-date" value="${v('date')}">
+  <input id="c-amt" inputmode="decimal" placeholder="จำนวนเงิน (บาท) เว้นว่างถ้ายังไม่ทราบ" value="${v('amount')}"><select id="c-pst">${opts(L.PAY_STATUS, f.pstatus)}</select>
+  <div class="two"><input id="c-fcur" placeholder="สกุลเงินที่จ่ายจริง เช่น JPY" value="${v('fcur')}"><input id="c-famt" inputmode="decimal" placeholder="ยอดอ้างอิงสกุลนั้น" value="${v('famt')}"></div>
+  <div class="mu">ยอดอ้างอิงไม่ถูกรวมกับบาท · ห้ามใส่เลขจอง/เลขกรมธรรม์/เลขพาสปอร์ต</div><textarea id="c-note" rows="2" placeholder="หมายเหตุ">${v('note')}</textarea>
+  <button class="btn" data-act="savecost">บันทึก</button>${f.id ? '<button class="btn del" data-act="delcost">ลบรายการนี้</button>' : ''}`); }
+function syncC() { const g = i => document.getElementById(i)?.value; if (!S.cf || !document.getElementById('c-name')) return; Object.assign(S.cf, { cat: g('c-cat'), name: g('c-name'), date: g('c-date'), amount: g('c-amt'), pstatus: g('c-pst'), fcur: g('c-fcur'), famt: g('c-famt'), note: g('c-note') }); }
 
 // ---------- หน้าแรก / ตั้งค่า / โครงหน้า ----------
 function homeFin() { const day = S.st.salaryDay || 25, ym = L.shopeeCycle(today(), day), list = shopeeList(), sd0 = sd(), pm = L.addMonth(ym, -1);
@@ -185,7 +236,8 @@ const vSettings = () => `<div class="card"><b>ค่าตั้งต้น</b>
   <button class="btn alt" data-act="setpin">${S.st.pinHash ? 'เปลี่ยนรหัสผ่าน' : 'ตั้งรหัสผ่าน'}</button>${S.st.pinHash ? '<button class="btn del" data-act="rmpin">ปิดการล็อก</button>' : ''}</div>
   <div class="card"><b>สำรองข้อมูล</b><div class="mu">เก็บไฟล์ไว้ใน iCloud Drive/Files เท่านั้น ห้ามอัปโหลดขึ้น GitHub</div>
   <button class="btn" data-act="exportJson">สำรองทั้งหมดเป็น JSON</button><button class="btn alt" data-act="exportCsvI">ส่งออกของใช้ (CSV/Excel)</button><button class="btn alt" data-act="exportCsvP">ส่งออกท่องเที่ยว (CSV/Excel)</button><button class="btn alt" data-act="exportShopee">ส่งออกยอดผ่อน Shopee รายเดือน (CSV)</button>
-  <button class="btn alt" data-act="import">นำเข้าจากไฟล์ JSON</button><input type="file" id="imp" accept=".json,application/json" hidden></div>
+  <button class="btn alt" data-act="import">นำเข้าจากไฟล์ JSON</button><input type="file" id="imp" accept=".json,application/json" hidden>
+  <button class="btn alt" data-act="impadd">เพิ่มทริปจากไฟล์ (ไม่ทับข้อมูลเดิม)</button><input type="file" id="impadd" accept=".json,application/json" hidden></div>
   <div class="card"><b>ปฏิทิน (iPhone)</b><div class="mu">ส่งออกวันหมดประกัน/หมดอายุเป็นไฟล์ .ics แล้วเปิดด้วยแอปปฏิทิน</div><button class="btn alt" data-act="exportIcs">ส่งออกวันครบกำหนด (.ics)</button></div>
   <div class="card"><b>อัปเดตแอป</b><div class="mu">เวอร์ชันในเครื่องนี้: ${L.APP_VERSION}</div><button class="btn alt" data-act="chkupd">🔄 ตรวจสอบเวอร์ชันใหม่</button></div>
   <div class="card"><button class="btn del" data-act="wipe">ลบข้อมูลทั้งหมด</button></div><div class="mu" style="text-align:center">เวอร์ชัน ${L.APP_VERSION} · วาดหน้าล่าสุด ${S.renderMs ?? '-'} มิลลิวินาที</div>`;
@@ -232,7 +284,7 @@ function vExp() { const l = S.expenses.filter(e => !S.ecat || L.catLabel(e.cat) 
   return `<select data-f="ecat">${opts([['', 'ทุกหมวด'], ...cats.map(c => [c, c])], S.ecat)}</select>
   <div class="mu">${l.length} รายการ · รวม ${baht2(l.reduce((a, e) => a + e.amount, 0))}</div><div class="card">${pg('exp', l).map(e => { const w = e.wyears > 0 ? L.expWarranty(e, today(), S.st.warnDays) : null;
     return `<div class="tx" data-act="editn" data-k="exp" data-id="${e.id}"><div style="flex:1"><b>${esc(e.name || e.sub)}</b><div class="mu">${esc([L.catLabel(e.cat), e.sub, e.ref, e.owner].filter(Boolean).join(' · '))} · ${L.dateTH(e.date)}</div>${w && w.end ? `<div class="${e.renewed || e.noRenew ? 'mu' : WCOL[w.status]}" style="font-size:14px">${e.renewed ? 'ต่อแล้ว' : e.noRenew ? 'ไม่ต่อ' : 'ครบ ' + L.dateTH(w.end) + (w.left >= 0 ? ` (อีก ${w.left} วัน)` : ' (เลยกำหนด)')}</div>` : ''}</div><span>${L.baht(e.amount)}</span></div>`; }).join('') || '<div class="mu">ยังไม่มีรายการ แตะ + เพื่อเพิ่ม</div>'}${moreBtn('exp', l.length)}</div>`; }
-function vReportTravel() { const en = L.ledger('travel', { expenses: S.expenses, debts: S.debts, shopee: shopeeAll(), places: S.places }), ys = [...new Set([...en.map(e => +e.date.slice(0, 4)), +today().slice(0, 4)])].sort((a, b) => b - a);
+function vReportTravel() { const en = L.ledger('travel', { expenses: S.expenses, debts: S.debts, shopee: shopeeAll(), places: S.places, tcosts: S.tcosts }), ys = [...new Set([...en.map(e => +e.date.slice(0, 4)), +today().slice(0, 4)])].sort((a, b) => b - a);
   if (!ys.includes(S.ryear)) S.ryear = ys[0]; const r = L.report(en, S.ryear), mx = Math.max(1, ...r.byMonth), sm = Math.max(1, ...Object.values(r.bySub));
   return `  <div class="card"><b>🧳 เที่ยว · ยอดรวมทั้งหมด</b><div style="font-size:26px;font-weight:700">${baht2(r.total)}</div><div class="mu">${en.length} รายการ</div>
   ${Object.entries(r.byYear).sort((a, b) => b[0] - a[0]).map(([y, v]) => `<div class="r sub"><span>ปี ${+y + 543}</span><span>${L.baht(v)}</span></div>`).join('')}</div>
@@ -288,15 +340,15 @@ function updateNPrev() { syncN(); const f = S.nf, p = document.getElementById('n
     p.innerHTML = `ยอดผ่อน ${L.baht(pl.financed)} · ค่างวด ${L.baht(pl.monthly)} × ${t} = ${L.baht(pl.total)}<br>ดอกเบี้ยรวม ${L.baht(pl.interest)} · จ่ายรวมทั้งหมด ${L.baht(pl.grand)} บาท`; } else p.style.display = 'none'; }
 
 const MENU = [['home', '🏠', 'ภาพรวม'], ['items', '🎒', 'ของใช้'], ['travel', '🧳', 'ท่องเที่ยว'], ['shopee', '🛍️', 'Shopee ผ่อน'], ['debts', '💳', 'หนี้ / ผ่อนรถ'], ['exp', '🧾', 'ค่าใช้จ่าย'], ['report', '📊', 'รายงาน'], ['settings', '⚙️', 'ตั้งค่า / สำรองข้อมูล']];
-function render() { const t0 = performance.now(); try { renderNow(); } finally { S.renderMs = Math.round(performance.now() - t0); document.body.classList.toggle('modal', !!(S.iform || S.pform || S.nf || S.showCmp || S.pinForm)); } }
+function render() { const t0 = performance.now(); try { renderNow(); } finally { S.renderMs = Math.round(performance.now() - t0); document.body.classList.toggle('modal', !!(S.iform || S.pform || S.tf || S.cf || S.nf || S.showCmp || S.pinForm)); } }
 function renderNow() {
   if (S.locked) { S.pgH = S.lyH = null; app.innerHTML = `<div class="lock"><div style="font-size:48px">🔒</div><b>ใส่รหัสผ่าน</b><input id="pin" type="password" autocomplete="off" autocapitalize="none" maxlength="${L.PASS_MAX}" placeholder="รหัสผ่าน" autofocus>
     <button class="btn" data-act="unlock" style="width:min(280px,80vw)">ปลดล็อก</button><div class="mu" id="lockmsg"></div></div>`; return; }
-  const v = { home: vHome, items: vItems, travel: vTravel, prov: vProv, shopee: vShopee, debts: vDebts, exp: vExp, report: vReport, settings: vSettings }[S.view](), act = S.view === 'prov' ? 'travel' : S.view;
+  const v = { home: vHome, items: vItems, travel: vTravel, prov: vProv, trip: vTrip, shopee: vShopee, debts: vDebts, exp: vExp, report: vReport, settings: vSettings }[S.view](), act = S.view === 'prov' || S.view === 'trip' ? 'travel' : S.view;
   if (!app.querySelector('#pg')) { app.innerHTML = '<div id="pg"></div><div id="ly"></div>'; S.pgH = S.lyH = null; }
   // วาดเฉพาะส่วนที่เปลี่ยน: เปิด/ปิดหน้าต่างแก้ไขจะไม่สร้างรายการทั้งหน้าใหม่ (ลดภาระบนไอโฟน)
   const pgH = `<div class="shell ${S.sb ? 'sb-open' : ''}"><aside><div class="brand">📒 คลังของฉัน</div>${MENU.map(([k, i, l]) => `<button class="mi ${act === k ? 'on' : ''}" data-act="view" data-v="${k}">${i} ${l}</button>`).join('')}</aside><div class="bgm" data-act="sb"></div>
-  <div class="content"><header><button class="burger" data-act="sb">☰</button><b>${MENU.find(m => m[0] === act)[2]}</b></header><main>${v}</main></div></div>${['items', 'travel', 'prov', 'debts', 'exp'].includes(S.view) ? '<button class="fab" data-act="add">＋</button>' : ''}`, lyH = `${S.iform ? iformHTML() : ''}${S.pform ? pformHTML() : ''}${S.showCmp ? cmpHTML() : ''}${S.pinForm ? pinFormHTML() : ''}${S.nf ? nfHTML() : ''}`;
+  <div class="content"><header><button class="burger" data-act="sb">☰</button><b>${MENU.find(m => m[0] === act)[2]}</b></header><main>${v}</main></div></div>${['items', 'travel', 'prov', 'trip', 'debts', 'exp'].includes(S.view) ? '<button class="fab" data-act="add">＋</button>' : ''}`, lyH = `${S.iform ? iformHTML() : ''}${S.pform ? pformHTML() : ''}${S.tf ? tformHTML() : ''}${S.cf ? cformHTML() : ''}${S.showCmp ? cmpHTML() : ''}${S.pinForm ? pinFormHTML() : ''}${S.nf ? nfHTML() : ''}`;
   if (pgH !== S.pgH) { document.getElementById('pg').innerHTML = pgH; S.pgH = pgH; }
   if (lyH !== S.lyH) { document.getElementById('ly').innerHTML = lyH; S.lyH = lyH; }
   if (S.nf) updateNPrev(); if (S.iform) updateIPrev(); if (S.pform) updatePPrev(); }
@@ -326,9 +378,9 @@ const A = {
     const b = document.getElementById('cmpbtn'); if (b) b.textContent = `⚖️ เปรียบเทียบ (${S.cmp.length})`; },
   showcmp: () => S.cmp.length < 2 ? toast('ติ๊กช่องหน้ารายการอย่างน้อย 2 ชิ้น') : (S.showCmp = true, render()),
   clrcmp: () => { S.cmp = []; S.showCmp = false; render(); },
-  add: () => { if (S.view === 'items') S.iform = blankItem(); else if (S.view === 'shopee') S.nf = blankNF('shopee'); else if (S.view === 'debts') S.nf = blankNF('debt'); else if (S.view === 'exp') S.nf = blankNF('exp'); else S.pform = blankPlace(); render(); },
+  add: () => { if (S.view === 'items') S.iform = blankItem(); else if (S.view === 'shopee') S.nf = blankNF('shopee'); else if (S.view === 'debts') S.nf = blankNF('debt'); else if (S.view === 'exp') S.nf = blankNF('exp'); else if (S.view === 'trip' && (S.ttab === 'cost' || S.ttab === 'sum')) S.cf = blankCost(); else S.pform = blankPlace(); render(); },
   additem: () => { S.iform = blankItem(); render(); }, addplace: () => { S.pform = blankPlace(); render(); },
-  closeform: () => { S.iform = null; S.pform = null; S.nf = null; S.showCmp = false; S.pinForm = null; render(); },
+  closeform: () => { S.iform = null; S.pform = null; S.tf = null; S.cf = null; S.nf = null; S.showCmp = false; S.pinForm = null; render(); },
   edititem: d => { const i = S.items.find(x => x.id === d.id); S.iform = { id: i.id, name: i.name, price: String(i.price / 100), owner: i.owner || '', category: i.category || '', ref: i.ref || '', star: i.star ? 'y' : '', location: i.location || '', status: i.status || 'ใช้งานอยู่', source: L.splitStore(i, S.st.sources).source, store: L.splitStore(i, S.st.sources).shop, pay: i.pay || 'general', terms: String(i.terms || 1), paid: Number.isInteger(i.paid) ? String(i.paid) : '', norenew: i.noRenew ? 'y' : '', date: i.date || '', wstart: i.warrantyStart || '', years: i.warrantyYears ? String(i.warrantyYears) : '', expiry: i.expiry || '', serial: i.serial || '', link: i.link || '', note: i.note || '' }; render(); },
   async saveitem() { syncI(); const f = S.iform, p = L.toSatang(f.price || '0');
     if (!f.name.trim() || !(p >= 0)) return toast('กรอกชื่อและราคาให้ถูกต้อง');
@@ -344,13 +396,33 @@ const A = {
   ptypef: d => { S.lim = {}; S.ptype = d.v; render(); },
   ptype: d => { syncP(); S.pform.type = d.v; render(); },
   pstatus: d => { syncP(); S.pform.status = d.v; if (d.v === 'want') { S.pform.dateEnd = ''; } render(); },
-  editp: d => { const p = S.places.find(x => x.id === d.id); S.pform = { id: p.id, scope: p.scope === 'abroad' ? 'abroad' : 'th', type: p.type, province: p.province || '', country: p.country || '', district: p.district || '', name: p.name, date: p.date || '', dateEnd: p.dateEnd || '', rating: String(p.rating || 0), cost: p.cost == null ? '' : String(p.cost / 100), near: p.nearId || '', tags: (p.tags || []).join(', '), status: p.status === 'want' ? 'want' : 'visited', mapLink: p.mapLink || p.link || '', fbLink: p.fbLink || '', revisit: p.revisit === true ? 'y' : p.revisit === false ? 'n' : '', note: p.note || '' }; render(); },
+  editp: d => { const p = S.places.find(x => x.id === d.id); S.pform = { id: p.id, scope: p.scope === 'abroad' ? 'abroad' : 'th', type: p.type, province: p.province || '', country: p.country || '', district: p.district || '', name: p.name, date: p.date || '', dateEnd: p.dateEnd || '', rating: String(p.rating || 0), cost: p.cost == null ? '' : String(p.cost / 100), near: p.nearId || '', tags: (p.tags || []).join(', '), status: p.status === 'want' ? 'want' : 'visited', mapLink: p.mapLink || p.link || '', fbLink: p.fbLink || '', revisit: p.revisit === true ? 'y' : p.revisit === false ? 'n' : '', note: p.note || '', tripId: p.tripId || '', pstatus: p.pstatus || '', fcur: p.fcur || '', famt: p.famt == null ? '' : String(p.famt) }; render(); },
   async savep() { syncP(); const f = S.pform, th = f.scope !== 'abroad', end = L.PLACE_DATE_LABELS[f.type][1] ? f.dateEnd : '';
     if (th ? !f.province : !f.country.trim()) return toast(th ? 'เลือกจังหวัด' : 'ใส่ชื่อประเทศ'); if (!f.name.trim()) return toast('ใส่ชื่อที่พัก/ร้าน/สถานที่');
     if (end && f.date && end < f.date) return toast(`${L.PLACE_DATE_LABELS[f.type][1]}ต้องไม่ก่อน${L.PLACE_DATE_LABELS[f.type][0]}`);
-    await put('places', { id: f.id || crypto.randomUUID(), scope: th ? 'th' : 'abroad', type: f.type, province: th ? f.province : '', country: th ? '' : f.country.trim(), district: f.district.trim(), name: f.name.trim(), date: f.date, dateEnd: end, rating: +f.rating || 0, cost: num(f.cost), nearId: f.type === 'stay' ? '' : f.near || '', tags: f.tags.split(',').map(s => s.trim()).filter(Boolean), status: f.status === 'want' ? 'want' : 'visited', mapLink: f.mapLink.trim(), fbLink: f.fbLink.trim(), link: f.mapLink.trim(), revisit: f.revisit === 'y' ? true : f.revisit === 'n' ? false : undefined, note: f.note });
-    S.places = await all('places'); S.prov = th ? f.province : f.country.trim(); S.pscope = th ? 'th' : 'abroad'; S.tscope = S.pscope; S.view = 'prov'; S.ptype = ''; S.pmin = 0; S.pdist = ''; S.pq = ''; S.pform = null; render(); toast('บันทึกแล้ว'); },
+    await put('places', { id: f.id || crypto.randomUUID(), scope: th ? 'th' : 'abroad', type: f.type, province: th ? f.province : '', country: th ? '' : f.country.trim(), district: f.district.trim(), name: f.name.trim(), date: f.date, dateEnd: end, rating: +f.rating || 0, cost: num(f.cost), nearId: f.type === 'stay' ? '' : f.near || '', tags: f.tags.split(',').map(s => s.trim()).filter(Boolean), status: f.status === 'want' ? 'want' : 'visited', mapLink: f.mapLink.trim(), fbLink: f.fbLink.trim(), link: f.mapLink.trim(), revisit: f.revisit === 'y' ? true : f.revisit === 'n' ? false : undefined, note: f.note, tripId: f.tripId || undefined, pstatus: f.tripId ? f.pstatus || 'unpaid' : undefined, fcur: f.tripId ? (f.fcur || '').trim().toUpperCase() : undefined, famt: f.tripId && String(f.famt ?? '').trim() !== '' && !isNaN(+String(f.famt).replace(/,/g, '')) ? +String(f.famt).replace(/,/g, '') : undefined });
+    S.places = await all('places'); if (f.tripId) { S.trip = f.tripId; S.view = 'trip'; S.ttab = f.type === 'stay' ? 'stay' : 'place'; S.pform = null; render(); return toast('บันทึกแล้ว'); }
+    S.prov = th ? f.province : f.country.trim(); S.pscope = th ? 'th' : 'abroad'; S.tscope = S.pscope; S.view = 'prov'; S.ptype = ''; S.pmin = 0; S.pdist = ''; S.pq = ''; S.pform = null; render(); toast('บันทึกแล้ว'); },
   async delp() { if (!await ask('ลบบันทึกนี้?')) return; await del('places', S.pform.id); S.places = await all('places'); S.pform = null; render(); },
+  opentrip: d => { S.lim = {}; S.trip = d.id; S.ttab = 'stay'; S.view = 'trip'; render(); window.scrollTo?.(0, 0); },
+  ttab: d => { S.ttab = d.v; render(); },
+  addtrip: () => { S.tf = blankTrip(); render(); },
+  edittrip: () => { const t = tripOf(S.trip); S.tf = { id: t.id, name: t.name, scope: t.scope || 'abroad', area: t.area || '', start: t.start || '', end: t.end || '', pax: t.pax || '', note: t.note || '' }; render(); },
+  tfscope: d => { syncT(); S.tf.scope = d.v; S.tf.area = ''; render(); },
+  async savetrip() { syncT(); const f = S.tf; if (!f.name.trim()) return toast('ใส่ชื่อทริป'); if (f.end && f.start && f.end < f.start) return toast('วันกลับต้องไม่ก่อนวันเริ่ม');
+    const id = f.id || crypto.randomUUID(); await put('trips', { id, name: f.name.trim(), scope: f.scope, area: (f.area || '').trim(), start: f.start, end: f.end, pax: f.pax.trim(), note: f.note });
+    S.trips = await all('trips'); S.tf = null; S.trip = id; if (S.view !== 'trip') S.ttab = 'stay'; S.view = 'trip'; render(); toast('บันทึกแล้ว'); },
+  async deltrip() { if (!await ask('ลบทริปนี้? ค่าใช้จ่ายของทริปจะถูกลบ ส่วนที่พัก/ร้านยังอยู่ในหน้าท่องเที่ยว')) return; const id = S.tf.id;
+    for (const c of S.tcosts.filter(c => c.tripId === id)) await del('tcosts', c.id);
+    for (const p of S.places.filter(p => p.tripId === id)) { const { tripId, pstatus, fcur, famt, ...rest } = p; await put('places', rest); }
+    await del('trips', id); S.trips = await all('trips'); S.tcosts = await all('tcosts'); S.places = await all('places'); S.tf = null; S.view = 'travel'; render(); },
+  editcost: d => { const c = S.tcosts.find(x => x.id === d.id); S.cf = { id: c.id, tripId: c.tripId, cat: c.cat, name: c.name, date: c.date || '', amount: c.amount == null ? '' : String(c.amount / 100), pstatus: c.pstatus || 'unpaid', fcur: c.fcur || '', famt: c.famt == null ? '' : String(c.famt), note: c.note || '' }; render(); },
+  async savecost() { syncC(); const f = S.cf; if (!f.name.trim()) return toast('ใส่ชื่อรายการ');
+    const am = f.amount.trim() === '' ? null : num(f.amount); if (f.amount.trim() !== '' && (am == null || am < 0)) return toast('จำนวนเงินไม่ถูกต้อง');
+    const fa = String(f.famt).replace(/,/g, '').trim();
+    await put('tcosts', { id: f.id || crypto.randomUUID(), tripId: f.tripId, cat: f.cat, name: f.name.trim(), date: f.date, amount: am, pstatus: f.pstatus, fcur: f.fcur.trim().toUpperCase(), famt: fa === '' || isNaN(+fa) ? null : +fa, note: f.note });
+    S.tcosts = await all('tcosts'); S.cf = null; S.ttab = 'cost'; render(); toast('บันทึกแล้ว'); },
+  async delcost() { if (!await ask('ลบรายการนี้?')) return; await del('tcosts', S.cf.id); S.tcosts = await all('tcosts'); S.cf = null; render(); },
   ecat: d => { S.lim = {}; S.ecat = d.v; render(); }, rcat: d => { S.lim = {}; S.rcat = d.v; S.rf = { y: S.rf.y, o: '', c: '', r: '', s: '', k: '' }; if (d.v === 'shopee') S.rf.s = 'Shopee'; else if (d.v === 'car') S.rf.r = '__any'; else if (d.v === 'child') S.rf.o = 'ลูก'; render(); window.scrollTo?.(0, 0); },
   nset: d => { syncN(); S.nf[d.k] = d.v; render(); },
   renewexp: () => { syncN(); const f = S.nf, o = S.expenses.find(x => x.id === f.id); if (!o) return; const w = L.expWarranty(o, today()); S.nf = { ...f, id: undefined, renewOf: o.id, date: today(), wstart: w.end || today(), amount: '', norenew: '' }; render(); toast('คัดลอกแล้ว: ใส่จำนวนเงินใหม่ แล้วกดบันทึก'); },
@@ -402,8 +474,9 @@ const A = {
     for (const e of S.expenses) { if (!(e.wyears > 0) || e.noRenew || e.renewed) continue; const w = L.expWarranty(e, t); if (w.end && w.end >= t) ev.push({ uid: 'e-' + e.id, date: w.end, title: `ต่อ: ${e.name || e.sub}`, remindDays: S.st.warnDays, note: [e.ref, e.owner].filter(Boolean).join(' · ') }); }
     if (!ev.length) return toast('ยังไม่มีวันครบกำหนดข้างหน้า'); await saveFile('mylibrary-due.ics', 'text/calendar', L.buildICS(ev)); },
   import: () => document.getElementById('imp').click(),
+  impadd: () => document.getElementById('impadd').click(),
   async wipe() { if (!await ask('ลบข้อมูลทั้งหมดในเครื่อง? (สำรองไว้แล้วใช่ไหม)') || !await ask('ยืนยันอีกครั้ง: ลบทั้งหมดและกู้คืนไม่ได้')) return;
-    for (const n of ['items', 'places', 'shopee', 'debts', 'expenses']) await clear(n); S.items = []; S.places = []; S.shopee = []; S.debts = []; S.expenses = []; S.cmp = []; render(); },
+    for (const n of ['items', 'places', 'shopee', 'debts', 'expenses', 'trips', 'tcosts']) await clear(n); S.trips = []; S.tcosts = []; S.items = []; S.places = []; S.shopee = []; S.debts = []; S.expenses = []; S.cmp = []; render(); },
   async chkupd() {
     toast('กำลังตรวจสอบ…'); let remote = '';
     try { const r = await fetch('sw.js?c=' + Date.now(), { cache: 'reload' }); remote = ((await r.text()).match(/mymoney-([\d.]+)/) || [])[1] || ''; } catch {}
@@ -416,18 +489,27 @@ const A = {
   doupdate: async () => { if ((S.iform || S.pform || S.nf) && !await ask('มีรายการที่กรอกค้างอยู่ จะหายถ้าอัปเดตตอนนี้ อัปเดตเลยไหม?')) return; updating = true; waitingSW.postMessage('SKIP_WAITING'); },
 };
 const csv = rows => '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-const backupData = () => ({ app: 'mymoney', version: 5, exportedAt: new Date().toISOString(), settings: { ...S.st, pinHash: null }, items: S.items, places: S.places, shopee: S.shopee, debts: S.debts, expenses: S.expenses });
+const backupData = () => ({ app: 'mymoney', version: 6, exportedAt: new Date().toISOString(), settings: { ...S.st, pinHash: null }, items: S.items, places: S.places, shopee: S.shopee, debts: S.debts, expenses: S.expenses, trips: S.trips, tcosts: S.tcosts });
 async function importBackup(file) {
   let d; try { d = JSON.parse(await file.text()); } catch { return toast('ไฟล์ไม่ใช่ JSON'); }
   const err = L.validateBackup(d); if (err) return toast(err);       // ตรวจก่อนแตะข้อมูลเดิม
-  if (!await ask(`นำเข้า ${d.items.length} ของใช้, ${(d.places || []).length} ท่องเที่ยว, ${(d.shopee || []).length} Shopee, ${(d.debts || []).length} หนี้, ${(d.expenses || []).length} ค่าใช้จ่าย? ข้อมูลเดิมในเครื่องจะถูกแทนที่`)) return;
+  if (!await ask(`นำเข้า ${d.items.length} ของใช้, ${(d.places || []).length} ท่องเที่ยว, ${(d.shopee || []).length} Shopee, ${(d.debts || []).length} หนี้, ${(d.expenses || []).length} ค่าใช้จ่าย, ${(d.trips || []).length} ทริป? ข้อมูลเดิมในเครื่องจะถูกแทนที่`)) return;
   const snap = {}; for (const s of STORES) snap[s] = await all(s);   // สแนปชอตไว้กู้คืนถ้าพัง
-  if (S.items.length + S.places.length + S.shopee.length + S.debts.length + S.expenses.length && !(await saveFile(`mylibrary-ก่อนนำเข้า-${today()}.json`, 'application/json', JSON.stringify(backupData()))) && !await ask('ยังไม่ได้บันทึกไฟล์สำรองของข้อมูลเดิม นำเข้าต่อเลยไหม?')) return;
+  if (S.items.length + S.places.length + S.shopee.length + S.debts.length + S.expenses.length + S.trips.length && !(await saveFile(`mylibrary-ก่อนนำเข้า-${today()}.json`, 'application/json', JSON.stringify(backupData()))) && !await ask('ยังไม่ได้บันทึกไฟล์สำรองของข้อมูลเดิม นำเข้าต่อเลยไหม?')) return;
   try { const pin = S.st.pinHash; for (const n of STORES) await clear(n);
     await put('settings', { ...L.DEFAULT_SETTINGS, ...d.settings, pinHash: pin, lockFails: 0, lockUntil: 0 });
-    for (const [n, a] of [['items', d.items], ['places', d.places || []], ['shopee', d.shopee || []], ['debts', d.debts || []], ['expenses', d.expenses || []]]) for (const x of a) await put(n, x);
+    for (const [n, a] of [['items', d.items], ['places', d.places || []], ['shopee', d.shopee || []], ['debts', d.debts || []], ['expenses', d.expenses || []], ['trips', d.trips || []], ['tcosts', d.tcosts || []]]) for (const x of a) await put(n, x);
     await load(); S.locked = false; render(); toast('นำเข้าแล้ว');
   } catch { for (const s of STORES) { await clear(s); for (const x of snap[s]) await put(s, x); } await load(); S.locked = false; render(); toast('นำเข้าไม่สำเร็จ กู้ข้อมูลเดิมคืนแล้ว'); }
+}
+async function importAdd(file) {
+  let d; try { d = JSON.parse(await file.text()); } catch { return toast('ไฟล์ไม่ใช่ JSON'); }
+  const err = L.validateBackup(d); if (err) return toast(err);
+  const n = [(d.trips || []).length, (d.places || []).length, (d.tcosts || []).length];
+  if (!n.some(Boolean)) return toast('ไฟล์นี้ไม่มีทริปหรือสถานที่ให้เพิ่ม');
+  if (!await ask(`เพิ่ม ${n[0]} ทริป, ${n[1]} ที่พัก/สถานที่, ${n[2]} ค่าใช้จ่ายทริป? ข้อมูลเดิมไม่ถูกลบหรือทับ (ยกเว้นรายการที่ id เดียวกัน)`)) return;
+  for (const [k, a] of [['trips', d.trips || []], ['places', d.places || []], ['tcosts', d.tcosts || []]]) for (const x of a) await put(k, x);
+  S.trips = await all('trips'); S.places = await all('places'); S.tcosts = await all('tcosts'); render(); toast('เพิ่มแล้ว');
 }
 async function saveFile(name, type, text) { const file = new File([text], name, { type });
   if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } }
@@ -474,12 +556,14 @@ document.addEventListener('change', async e => { const t = e.target, f = t.datas
   if (t.id === 'p-prov' && S.pform) { syncP(); render(); }
   if ((t.id === 'i-source' || t.id === 'i-pay') && S.iform) { syncI(); render(); }
   if (t.id === 'imp' && t.files[0]) { await importBackup(t.files[0]); t.value = ''; }
+  if (t.id === 'impadd' && t.files[0]) { await importAdd(t.files[0]); t.value = ''; }
+  if (t.id === 'p-trip' && S.pform) { syncP(); const tr = tripOf(t.value); S.pform.tripId = t.value; if (tr) { if (!S.pform.pstatus) S.pform.pstatus = 'unpaid'; if (tr.scope === 'th') { S.pform.scope = 'th'; S.pform.province = S.pform.province || tr.area; } else { S.pform.scope = 'abroad'; S.pform.country = S.pform.country || tr.area; } } render(); return; }
 });
 document.addEventListener('visibilitychange', () => { syncI(); syncP(); syncN(); // เก็บร่างที่พิมพ์ค้างไว้ก่อนเสมอ แล้วค่อยล็อก (ร่างไม่หาย)
   const was = S.locked; if (document.hidden && S.st?.pinHash) { S.locked = true; S.pinForm = null; } // ล็อก+วาดหน้าล็อกทันทีที่ออกจากแอป (ภาพตัวอย่างในหน้าสลับแอปจะไม่เห็นข้อมูล)
   if (S.locked !== was) render(); });
 
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pin') A.unlock(); if (e.key === 'Escape' && (S.iform || S.pform || S.nf || S.showCmp || S.pinForm)) A.closeform(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pin') A.unlock(); if (e.key === 'Escape' && (S.iform || S.pform || S.tf || S.cf || S.nf || S.showCmp || S.pinForm)) A.closeform(); });
 let updating = false, waitingSW = null;
 function showUpdate(w) { waitingSW = w; if (document.querySelector('.upd')) return; const b = document.createElement('div'); b.className = 'upd';
   b.innerHTML = '<span>มีเวอร์ชันใหม่</span><button data-act="doupdate">อัปเดต</button>'; document.body.append(b); } // อยู่นอก render() ร่างที่พิมพ์ค้างจึงไม่ถูกรีเซ็ต

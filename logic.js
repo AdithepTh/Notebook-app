@@ -1,5 +1,5 @@
 // กฎคำนวณทั้งหมดอยู่ที่ไฟล์นี้ (ไม่ยุ่งกับหน้าจอ) เพื่อให้ทดสอบได้ — เงินเก็บเป็นสตางค์ (จำนวนเต็ม)
-export const APP_VERSION = '5.2.1'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
+export const APP_VERSION = '6.0.0'; // ต้องตรงกับชื่อแคชใน sw.js (มีเทสต์เช็ก)
 export const TH_M = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 export const TH_S = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 export const TYPES = [['card','บัตร'],['card_credit','เครดิตคืน'],['transfer_cash','โอน/เงินสด'],['income','รายรับ']];
@@ -108,9 +108,9 @@ export function yearSummary(list, y) {
 export function validateBackup(d) {
   if (!d || d.app !== 'mymoney') return 'ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอปนี้';
   if (!d.settings || typeof d.settings !== 'object' || Array.isArray(d.settings)) return 'ส่วน settings ไม่ถูกต้อง';
-  const secs = { shopee: x => x.id && typeof x.name === 'string' && Number.isInteger(x.price) && x.terms >= 1, debts: x => x.id && typeof x.name === 'string' && x.terms >= 1 && Number.isInteger(x.monthly), expenses: x => x.id && typeof x.cat === 'string' && Number.isInteger(x.amount), items: x => x.id && typeof x.name === 'string', places: x => x.id && typeof x.name === 'string' && PLACE_TYPES.some(t => t[0] === x.type) && (x.scope === 'abroad' ? typeof x.country === 'string' && x.country.trim() : ALL_PROVINCES.includes(x.province)) };
+  const secs = { shopee: x => x.id && typeof x.name === 'string' && Number.isInteger(x.price) && x.terms >= 1, debts: x => x.id && typeof x.name === 'string' && x.terms >= 1 && Number.isInteger(x.monthly), expenses: x => x.id && typeof x.cat === 'string' && Number.isInteger(x.amount), items: x => x.id && typeof x.name === 'string', trips: x => x.id && typeof x.name === 'string', tcosts: x => x.id && x.tripId && (x.amount == null || Number.isInteger(x.amount)), places: x => x.id && typeof x.name === 'string' && PLACE_TYPES.some(t => t[0] === x.type) && (x.scope === 'abroad' ? typeof x.country === 'string' && x.country.trim() : ALL_PROVINCES.includes(x.province)) };
   for (const [k, ok] of Object.entries(secs)) {
-    if (d[k] === undefined && ['places', 'shopee', 'debts', 'expenses'].includes(k)) continue;
+    if (d[k] === undefined && ['places', 'shopee', 'debts', 'expenses', 'trips', 'tcosts'].includes(k)) continue;
     if (!Array.isArray(d[k])) return `ส่วน ${k} ต้องเป็น array`;
     if (!d[k].every(x => x && typeof x === 'object' && ok(x))) return `ข้อมูลในส่วน ${k} ผิดรูปแบบ`;
   }
@@ -234,8 +234,9 @@ export const debtMonth = (debts, ym) => debts.reduce((s, d) => { for (let n = 1;
 
 export const EXP_CATS = { car: ['🚗 รถยนต์', ['ภาษี', 'ประกัน/พรบ.', 'ตรวจเช็คสภาพ/ซ่อม', 'น้ำมัน/ชาร์จ', 'ของแต่ง/อุปกรณ์', 'อื่นๆ']], child: ['🧒 ลูก', ['ค่าเทอม', 'ของใช้ลูก', 'วัคซีน', 'ประกัน', 'รักษาพยาบาล', 'อื่นๆ']], home: ['🏠 ของใช้ในบ้าน', ['ซุปเปอร์/ของใช้', 'เครื่องใช้/เฟอร์นิเจอร์', 'ซ่อมบ้าน', 'ค่าไฟ/น้ำ', 'อื่นๆ']] };
 // รวมรายการของหมวด: car รวมเงินดาวน์ + ค่างวดที่จ่ายแล้วของหนี้ชนิดรถ, shopee = ยอดซื้อเต็ม (ไม่ใช่ค่างวด)
-export function ledger(cat, { expenses = [], debts = [], shopee = [], places = [] } = {}) {
-  if (cat === 'travel') return places.filter(p => !isWant(p) && p.cost > 0 && p.date).map(p => ({ date: p.date, sub: PLACE_TYPES.find(t => t[0] === p.type)?.[1] || 'อื่นๆ', name: p.name, amount: p.cost }));
+export function ledger(cat, { expenses = [], debts = [], shopee = [], places = [], tcosts = [] } = {}) {
+  if (cat === 'travel') return [...places.filter(p => !isWant(p) && isPaid(p.pstatus) && p.cost > 0 && p.date).map(p => ({ date: p.date, sub: PLACE_TYPES.find(t => t[0] === p.type)?.[1] || 'อื่นๆ', name: p.name, amount: p.cost })),
+    ...tcosts.filter(c => tripCostPaid(c) && c.date).map(c => ({ date: c.date, sub: c.cat, name: c.name, amount: c.amount }))];
   if (cat === 'shopee') return shopee.map(i => ({ date: i.date, sub: i.terms > 1 ? 'ผ่อน' : 'จ่ายเต็ม', name: i.name, amount: i.price }));
   const out = expenses.filter(e => e.cat === cat).map(e => ({ date: e.date, sub: e.sub || 'อื่นๆ', name: e.name, amount: e.amount }));
   if (cat === 'car') for (const d of debts.filter(x => x.kind === 'car')) { if (d.down > 0) out.push({ date: d.downDate || d.start, sub: 'เงินดาวน์', name: d.name, amount: d.down }); (d.payments || []).forEach((p, i) => out.push({ date: p, sub: 'ค่างวด', name: `${d.name} งวด ${i + 1}`, amount: d.monthly })); }
@@ -249,7 +250,26 @@ export function report(entries, year) {
 }
 // ท่องเที่ยว: status 'want' = อยากไป, อย่างอื่น/ไม่มี = ไปแล้ว (ข้อมูลเก่าถือว่าไปแล้ว)
 export const isWant = p => p.status === 'want';
-export const travelSpend = (places, year) => places.filter(p => !isWant(p) && p.cost > 0 && (!year || (p.date || '').startsWith(String(year)))).reduce((s, p) => s + p.cost, 0);
+export const PAY_STATUS = [['paid', 'จ่ายแล้ว'], ['unpaid', 'ยังไม่จ่าย'], ['onsite', 'จ่ายหน้างาน'], ['tbc', 'รอยืนยัน']];
+export const payLabel = k => (PAY_STATUS.find(x => x[0] === k) || PAY_STATUS[0])[1];
+export const isPaid = k => !k || k === 'paid';   // ไม่มีสถานะ = บันทึกเดิมก่อนมีทริป นับว่าจ่ายแล้ว
+export const TRIP_CATS = ['ตั๋วเครื่องบิน', 'ที่พัก', 'ประกัน', 'รถเช่า', 'อินเทอร์เน็ต/eSIM', 'เดินทางในทริป', 'น้ำมัน/ทางด่วน/ที่จอด', 'อาหาร', 'กิจกรรม/ตั๋วเข้าชม', 'ช้อปปิ้ง/ของฝาก', 'ของลูก', 'ค่าธรรมเนียมบัตร/แลกเงิน', 'อื่นๆ'];
+const tripCostPaid = c => isPaid(c.pstatus) && c.amount > 0;
+export const travelSpend = (places, year, tcosts = []) => places.filter(p => !isWant(p) && isPaid(p.pstatus) && p.cost > 0 && (!year || (p.date || '').startsWith(String(year)))).reduce((s, p) => s + p.cost, 0)
+  + tcosts.filter(c => tripCostPaid(c) && (!year || (c.date || '').startsWith(String(year)))).reduce((s, c) => s + c.amount, 0);
+// สรุปหนึ่งทริป: ที่พักของทริป + ค่าใช้จ่ายอื่น รวมเป็นบาทเท่านั้น (famt/fcur เป็นข้อมูลอ้างอิง ไม่เอาไปรวม)
+export function tripSummary(trip, places = [], tcosts = []) {
+  const lines = [...places.filter(p => p.tripId === trip.id && p.type === 'stay').map(p => ({ src: 'stay', id: p.id, cat: 'ที่พัก', date: p.date || '', name: p.name, amount: p.cost ?? null, pstatus: p.pstatus || 'unpaid', fcur: p.fcur || '', famt: p.famt ?? null })),
+    ...tcosts.filter(c => c.tripId === trip.id).map(c => ({ src: 'cost', id: c.id, cat: c.cat, date: c.date || '', name: c.name, amount: c.amount ?? null, pstatus: c.pstatus || 'unpaid', fcur: c.fcur || '', famt: c.famt ?? null }))];
+  const r = { lines, total: 0, byStatus: { paid: 0, unpaid: 0, onsite: 0, tbc: 0 }, byCat: {}, byDay: {}, foreign: {}, tbc: lines.filter(l => l.pstatus === 'tbc'), noAmount: lines.filter(l => l.amount == null) };
+  for (const l of lines) {
+    if (l.fcur && l.famt != null) r.foreign[l.fcur] = (r.foreign[l.fcur] || 0) + l.famt;
+    if (l.amount == null) continue;
+    r.total += l.amount; r.byStatus[l.pstatus] = (r.byStatus[l.pstatus] || 0) + l.amount; r.byCat[l.cat] = (r.byCat[l.cat] || 0) + l.amount;
+    if (l.date) r.byDay[l.date] = (r.byDay[l.date] || 0) + l.amount;
+  }
+  return r;
+}
 export const revisitPicks = (places, area) => places.filter(p => !isWant(p) && (p.province === area || p.country === area) && (p.type === 'food' || p.type === 'stay') && (p.revisit || (p.revisit == null && (p.rating || 0) >= 4)))
   .sort((a, b) => (b.rating || 0) - (a.rating || 0));
 
